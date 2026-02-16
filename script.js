@@ -106,6 +106,10 @@ function scrapboxToHtml(text) {
     line = line.replace(/\[https?:\/\/(?:www\.youtube\.com\/watch\?v=|youtu\.be\/)([a-zA-Z0-9_-]+)\]/g,
       '<div class="video-container"><iframe src="https://www.youtube.com/embed/$1" frameborder="0" allowfullscreen></iframe></div>');
 
+    // vimeo
+    line = line.replace(/\[https?:\/\/vimeo\.com\/([0-9]+)\]/g,
+      '<div class="video-container"><iframe src="https://player.vimeo.com/video/$1" frameborder="0" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe></div>');
+
     // リンク
     line = line.replace(/\[([^\]]+)\]/g, (match, content) => {
       const urlMatch = content.match(/(https?:\/\/[^\s]+)/);
