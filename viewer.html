@@ -42,15 +42,30 @@
     <div id="related-grid" class="log-list"></div>
   </section>
 
+  <script src="vendor/marked.js"></script>
+  <script src="vendor/dompurify.js"></script>
+  <script src="pure-source.js"></script>
   <script src="script.js"></script>
   <script>
     async function loadViewerPage() {
       const params = new URLSearchParams(window.location.search);
       const pageTitle = params.get('page');
-      if (!pageTitle) return;
+      const postId = params.get('post');
+      if (postId) {
+        try {
+          const post = await PureArticles.load(postId);
+          await fetchScrapboxData('related', post.title, post.tags);
+        } catch (error) {
+          document.getElementById('main-content').textContent = error.message;
+          document.querySelector('.related-section').style.display = 'none';
+        } finally { document.getElementById('loading').style.display = 'none'; }
+        return;
+      }
+      if (!pageTitle) { document.getElementById('loading').textContent = '記事を選択してください。'; return; }
 
       try {
         const response = await fetch(`${PROXY_BASE}/api/pages/${PROJECT_NAME}/${encodeURIComponent(pageTitle)}/text`);
+        if (!response.ok) throw new Error('記事を取得できませんでした。');
         const text = await response.text();
         document.getElementById('loading').style.display = 'none';
         document.getElementById('main-content').innerHTML = scrapboxToHtml(text);
@@ -93,6 +108,7 @@
 
         document.title = `${pageTitle} - Santa NARUSE`;
       } catch (err) {
+        document.getElementById('loading').textContent = '記事を取得できませんでした。';
         console.error(err);
       }
     }

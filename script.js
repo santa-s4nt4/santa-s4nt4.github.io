@@ -150,15 +150,23 @@ function scrapboxToHtml(text) {
 // --- fetchScrapboxData に関連記事用の分岐を追加 ---
 async function fetchScrapboxData(pageType, currentPageTitle = null, foundTags = []) {
   try {
-    const response = await fetch(`${PROXY_BASE}/api/pages/${PROJECT_NAME}?limit=100`);
-    const data = await response.json();
-    allPages = data.pages;
+    const sources = await Promise.allSettled([
+      fetch(`${PROXY_BASE}/api/pages/${PROJECT_NAME}?limit=100`, { signal: AbortSignal.timeout(15000) }).then(response => { if (!response.ok) throw new Error('Scrapbox unavailable'); return response.json(); }).then(data => data.pages),
+      PureArticles.pages(),
+    ]);
+    allPages = sources.flatMap(source => source.status === 'fulfilled' ? source.value : []).sort((a, b) => b.updated - a.updated);
+    if (sources.every(source => source.status === 'rejected')) throw new Error('記事の一覧を取得できませんでした。');
+    for (const page of allPages) for (const tag of page.tags || []) {
+      if (!['art work', 'client work'].includes(tag.toLowerCase()) && !LOG_TAGS.includes(tag)) LOG_TAGS.push(tag);
+    }
 
     if (pageType === 'works') {
       displayWorks('all');
     } else if (pageType === 'log') {
       setupLogFilters(); // ★ ボタンを作ってから
-      displayLog('all');  // ★ 描画する
+      const selected = new URLSearchParams(location.search).get('tag') || 'all';
+      if (!LOG_TAGS.includes(selected)) { LOG_TAGS.push(selected); setupLogFilters(); }
+      displayLog(selected);
     } else if (pageType === 'related') {
       displayRelatedLinks(currentPageTitle, foundTags);
     } else {
@@ -166,6 +174,8 @@ async function fetchScrapboxData(pageType, currentPageTitle = null, foundTags = 
     }
   } catch (err) {
     console.error(err);
+    const target = document.getElementById(pageType === 'works' ? 'works-grid' : 'log-grid');
+    if (target) target.textContent = '記事の一覧を取得できませんでした。時間をおいて再読み込みしてください。';
   }
 }
 
@@ -181,7 +191,7 @@ function displayRelatedLinks(currentTitle, tagsToSearch) {
     if (page.title === currentTitle) return false;
 
     // 除外タイトル（インデックス用ページなど）も除外
-    if (EXCLUDED_TITLES.includes(page.title.toLowerCase())) return false;
+    if (!page.pureId && EXCLUDED_TITLES.includes(page.title.toLowerCase())) return false;
 
     const desc = page.descriptions.join(' ').toLowerCase();
 
@@ -239,13 +249,13 @@ function displayLog(filterTag) {
 
   const filtered = allPages.filter(page => {
     // 除外タイトルのチェック
-    if (EXCLUDED_TITLES.includes(page.title.toLowerCase())) return false;
+    if (!page.pureId && EXCLUDED_TITLES.includes(page.title.toLowerCase())) return false;
 
     const desc = page.descriptions.join(' ').toLowerCase();
 
     // ★ 改善：LOG_TAGS に含まれるいずれかのタグを持っているか判定
     // (all 以外のタグが desc に含まれているか)
-    const hasLogTag = LOG_TAGS.some(t => t !== 'all' && desc.includes(`[${t}]`)) || desc.includes('[よもやま話]');
+    const hasLogTag = page.pureId ? !PureArticles.work(page) : LOG_TAGS.some(t => t !== 'all' && desc.includes(`[${t}]`)) || desc.includes('[よもやま話]');
     if (!hasLogTag) return false;
 
     if (filterTag === 'all') return true;
@@ -284,7 +294,7 @@ function renderLogList(pages, container) {
     const desc = page.descriptions.join(' ');
 
     // LOG_TAGS（'all'以外）の中で、記事の本文に含まれているものを探す
-    let tagLabel = 'よもやま話'; // デフォルト値
+    let tagLabel = page.pureId ? (page.tags[0] || '') : 'よもやま話'; // デフォルト値
 
     // LOG_TAGS リストをループして、最初に見つかったタグを表示名にする
     for (const t of LOG_TAGS) {
@@ -300,12 +310,12 @@ function renderLogList(pages, container) {
     }
 
     row.innerHTML = `
-      <a href="viewer.html?page=${encodeURIComponent(page.title)}" class="log-link">
+      <a href="${PureArticles.href(page)}" class="log-link">
         <div class="log-title-area">
           <span class="log-date">${dateStr}</span>
-          <h3 class="log-title">${page.title}</h3>
+          <h3 class="log-title">${PureArticles.escape(page.title)}</h3>
         </div>
-        <div class="log-type-tag">${tagLabel}</div>
+        <div class="log-type-tag">${PureArticles.escape(tagLabel)}</div>
       </a>
     `;
     container.appendChild(row);
@@ -327,7 +337,7 @@ function displayWorks(filterTag) {
 
   const filtered = allPages.filter(page => {
     // ★ 修正：除外リストに含まれているかチェック
-    if (EXCLUDED_TITLES.includes(page.title.toLowerCase())) {
+    if (!page.pureId && EXCLUDED_TITLES.includes(page.title.toLowerCase())) {
       return false;
     }
 
@@ -359,9 +369,9 @@ function renderGrid(pages, container) {
     }
 
     row.innerHTML = `
-      <a href="viewer.html?page=${encodeURIComponent(page.title)}" class="row-link">
+      <a href="${PureArticles.href(page)}" class="row-link">
         <div class="title-area">
-          <h3>${page.title}</h3>
+          <h3>${PureArticles.escape(page.title)}</h3>
         </div>
         <div class="type-tag">${typeLabel}</div>
       </a>

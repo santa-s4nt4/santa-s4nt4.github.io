@@ -1,0 +1,109 @@
+/* Public data only. No GitHub token belongs in this website. */
+const PureArticles = (() => {
+  const repository = 'santa-s4nt4/pure-notes';
+  const branch = 'main';
+  const root = `https://raw.githubusercontent.com/${repository}/${branch}/`;
+  const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  let currentFeed;
+  const assetPath = path => /^assets\/[a-f0-9]{64}\.webp$/.test(path);
+  const postPath = path => typeof path === 'string' && /^posts\/[^/\\]+\.md$/.test(path) && !path.includes('..');
+  const url = path => root + path.split('/').map(encodeURIComponent).join('/');
+  async function feed() {
+    if (currentFeed) return currentFeed;
+    const response = await fetch(`${root}index.json?t=${Date.now()}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('公開記事の一覧を取得できませんでした。');
+    const data = await response.json();
+    if (data.version !== 1 || !Array.isArray(data.articles)) throw new Error('公開記事の一覧の形式が不正です。');
+    const seen = new Set();
+    for (const post of data.articles) {
+      if (!/^[a-f0-9]{32}$/.test(post.id) || seen.has(post.id) || !postPath(post.markdownPath) || typeof post.title !== 'string' || !Array.isArray(post.tags) || post.tags.some(tag => typeof tag !== 'string') || !Number.isFinite(post.updatedAt) || !Array.isArray(post.assets) || post.assets.some(path => !assetPath(path))) throw new Error('公開記事の項目が不正です。');
+      seen.add(post.id);
+    }
+    currentFeed = data;
+    return data;
+  }
+  async function pages() {
+    return (await feed()).articles.map(post => ({
+      title: post.title, descriptions: post.tags.map(tag => `[${tag}]`), updated: post.updatedAt / 1000,
+      image: post.assets.length ? url(post.assets[0]) : '', pureId: post.id, tags: post.tags,
+    }));
+  }
+  const href = page => page.pureId ? `viewer.html?post=${encodeURIComponent(page.pureId)}` : `viewer.html?page=${encodeURIComponent(page.title)}`;
+  const work = page => page.tags?.some(tag => ['art work', 'client work'].includes(tag.toLowerCase()));
+  function video(value) {
+    let parsed; try { parsed = new URL(value); } catch { return null; }
+    if (!['https:', 'http:'].includes(parsed.protocol)) return null;
+    const host = parsed.hostname.replace(/^www\./, '');
+    if (['youtu.be', 'youtube.com', 'm.youtube.com'].includes(host)) {
+      const id = host === 'youtu.be' ? parsed.pathname.slice(1) : parsed.pathname === '/watch' ? parsed.searchParams.get('v') : /^\/(?:shorts|embed)\/([^/]+)$/.exec(parsed.pathname)?.[1];
+      return id && /^[\w-]{11}$/.test(id) ? { src: `https://www.youtube-nocookie.com/embed/${id}`, title: 'YouTube' } : null;
+    }
+    if (['vimeo.com', 'player.vimeo.com'].includes(host)) {
+      const match = /^\/(?:video\/)?(\d+)(?:\/([a-zA-Z0-9]+))?\/?$/.exec(parsed.pathname);
+      return match ? { src: `https://player.vimeo.com/video/${match[1]}${match[2] ? `?h=${match[2]}` : ''}`, title: 'Vimeo' } : null;
+    }
+    return null;
+  }
+  function renderMarkdown(markdown, post) {
+    const renderer = new marked.Marked({ gfm: true, breaks: true });
+    renderer.use({ extensions: [{
+      name: 'pureTag', level: 'inline', start: source => source.indexOf('['),
+      tokenizer(source) {
+        const match = /^\[([^\]\n]+)\](?![\[(])/.exec(source);
+        if (!match || /^https?:\/\//i.test(match[1])) return;
+        return { type: 'pureTag', raw: match[0], text: match[1] };
+      },
+      renderer: token => `<a class="pure-tag" href="memorandum.html?tag=${encodeURIComponent(token.text)}">${escape(token.text)}</a>`,
+    }] });
+    // Sanitize first. Raw HTML cannot add scripts, embeds, forms, styles or event handlers.
+    const fragment = DOMPurify.sanitize(renderer.parse(markdown), {
+      RETURN_DOM_FRAGMENT: true,
+      ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'ul', 'ol', 'li', 'strong', 'em', 'del', 's', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input'],
+      ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class', 'type', 'checked', 'disabled', 'start'],
+    });
+    for (const input of fragment.querySelectorAll('input')) {
+      if (input.type !== 'checkbox') input.remove();
+      else { input.disabled = true; input.closest('li')?.classList.add('task-item'); }
+    }
+    for (const image of fragment.querySelectorAll('img')) {
+      const source = image.getAttribute('src') || '';
+      if (/^\.\.\/assets\//.test(source) && post.assets.includes(source.slice(3))) image.src = url(source.slice(3));
+      else if (!/^https:\/\//i.test(source)) { image.replaceWith(document.createTextNode(image.alt)); continue; }
+      image.loading = 'lazy'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
+    }
+    for (const link of fragment.querySelectorAll('a')) {
+      const destination = link.getAttribute('href') || '';
+      if (/^https?:\/\//i.test(destination)) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+      else if (!/^memorandum\.html\?tag=/.test(destination) && !/^#/.test(destination)) {
+        // Local/private paths are not public web pages. Keep their label readable.
+        link.replaceWith(...link.childNodes);
+      }
+    }
+    // Embeds are constructed from validated service URLs, never from supplied HTML.
+    for (const element of fragment.querySelectorAll('p, li')) {
+      const nodes = [...element.childNodes].filter(node => node.nodeType !== Node.TEXT_NODE || node.textContent.trim());
+      if (nodes.length !== 1) continue;
+      const candidate = nodes[0];
+      const value = candidate.nodeType === Node.TEXT_NODE ? candidate.textContent.trim() : candidate.nodeName === 'A' ? candidate.getAttribute('href') : '';
+      const embed = video(value);
+      if (!embed) continue;
+      const wrapper = document.createElement('div'); wrapper.className = 'video-container';
+      const frame = document.createElement('iframe'); frame.src = embed.src; frame.title = embed.title; frame.loading = 'lazy';
+      frame.allow = 'fullscreen; picture-in-picture'; frame.allowFullscreen = true; frame.referrerPolicy = 'strict-origin-when-cross-origin';
+      wrapper.appendChild(frame); candidate.replaceWith(wrapper);
+    }
+    return fragment;
+  }
+  async function load(id) {
+    const post = (await feed()).articles.find(post => post.id === id);
+    if (!post) throw new Error('この記事は公開されていないか、取り下げられています。');
+    const response = await fetch(`${url(post.markdownPath)}?v=${encodeURIComponent(post.contentHash || post.updatedAt)}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('記事を取得できませんでした。');
+    const body = await response.text();
+    const container = document.getElementById('main-content');
+    container.replaceChildren(renderMarkdown(body, post));
+    document.title = `${post.title} - Santa NARUSE`;
+    return post;
+  }
+  return { feed, pages, href, work, load, escape };
+})();
