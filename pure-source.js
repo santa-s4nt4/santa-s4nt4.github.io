@@ -22,8 +22,9 @@ const PureArticles = (() => {
     currentFeed = data;
     return data;
   }
+  const isAbout = post => post.title.trim().toLowerCase() === 'about';
   async function pages() {
-    return (await feed()).articles.map(post => ({
+    return (await feed()).articles.filter(post => !isAbout(post)).map(post => ({
       title: post.title, descriptions: post.tags.map(tag => `[${tag}]`), updated: post.updatedAt / 1000,
       image: post.assets.length ? url(post.assets[0]) : '', pureId: post.id, tags: post.tags,
     }));
@@ -94,16 +95,24 @@ const PureArticles = (() => {
     }
     return fragment;
   }
-  async function load(id) {
+  async function load(id, container = document.getElementById('main-content')) {
     const post = (await feed()).articles.find(post => post.id === id);
     if (!post) throw new Error('この記事は公開されていないか、取り下げられています。');
     const response = await fetch(`${url(post.markdownPath)}?v=${encodeURIComponent(post.contentHash || post.updatedAt)}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error('記事を取得できませんでした。');
     const body = await response.text();
-    const container = document.getElementById('main-content');
     container.replaceChildren(renderMarkdown(body, post));
     document.title = `${post.title} - Santa NARUSE`;
     return post;
   }
-  return { feed, pages, href, work, load, escape };
+  async function loadAbout() {
+    const container = document.getElementById('about-content');
+    try {
+      const post = (await feed()).articles.filter(isAbout).sort((a, b) => b.updatedAt - a.updatedAt || a.id.localeCompare(b.id))[0];
+      if (!post) { container.textContent = 'プロフィールは準備中です。'; return; }
+      await load(post.id, container);
+      document.title = 'About - Santa NARUSE';
+    } catch (error) { container.textContent = 'プロフィールを取得できませんでした。時間をおいて再読み込みしてください。'; }
+  }
+  return { feed, pages, href, work, load, loadAbout, escape };
 })();

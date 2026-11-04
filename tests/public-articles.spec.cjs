@@ -62,14 +62,31 @@ test('旧記事の URL は公開終了を表示し、記事取得を行わない
   await expect(page.locator('#main-content')).toBeEmpty(); await expect(page.locator('.related-section')).toBeHidden();
   expect(requests).toEqual([]);
 });
-test('About は API を使わず保存済みのプロフィールを表示する', async ({ page }) => {
-  const requests = []; page.on('request', request => { if (request.url().includes('raw.githubusercontent.com')) requests.push(request.url()); });
-  await page.goto('/about.html');
-  await expect(page.getByRole('heading', { name: '成瀬 陽太 / Santa NARUSE' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Education', exact: true })).toBeVisible();
-  await expect(page.locator('#about-content')).toContainText('アーティスト / 映像作家。');
-  await expect(page.locator('#about-content a[href*="viewer.html?page="]')).toHaveCount(0);
-  expect(requests).toEqual([]);
+test('About は pure の公開記事から Markdown と画像を表示する', async ({ page }) => {
+  await sources(page, { articles: [{ ...post, title: ' About ' }] }); await page.goto('/about.html');
+  const content = page.locator('#about-content');
+  await expect(content.locator('h1')).toHaveText('公開された記事');
+  await expect(content.locator('img')).toHaveAttribute('src', `https://raw.githubusercontent.com/santa-s4nt4/pure-notes/main/${asset}`);
+  await expect(content.locator('iframe')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ');
+  await expect(page).toHaveTitle('About - Santa NARUSE');
+});
+test('About は未公開・取り下げ時に準備中、取得失敗時にエラーを表示する', async ({ page }) => {
+  await sources(page, { articles: [] }); await page.goto('/about.html');
+  await expect(page.locator('#about-content')).toHaveText('プロフィールは準備中です。');
+  await page.unroute('https://raw.githubusercontent.com/santa-s4nt4/pure-notes/**');
+  await sources(page, { pureFail: true }); await page.reload();
+  await expect(page.locator('#about-content')).toContainText('プロフィールを取得できませんでした');
+});
+test('同名の About は最終更新の新しい記事を使い、一覧と関連記事には表示しない', async ({ page }) => {
+  const requests = []; page.on('request', request => { if (request.url().includes('/posts/')) requests.push(request.url()); });
+  const oldAbout = { ...post, id: 'c'.repeat(32), title: 'ABOUT', updatedAt: post.updatedAt - 1000, markdownPath: 'posts/old-about.md' };
+  const newAbout = { ...post, id: 'd'.repeat(32), title: 'About', markdownPath: 'posts/new-about.md' };
+  await sources(page, { articles: [oldAbout, post, newAbout] }); await page.goto('/about.html');
+  await expect(page.locator('#about-content h1')).toBeVisible();
+  expect(requests).toHaveLength(1); expect(requests[0]).toContain('/posts/new-about.md');
+  await page.goto('/memorandum.html'); await expect(page.locator('.log-title')).toHaveText(['公開された記事']);
+  await page.goto(`/viewer.html?post=${id}`); await expect(page.locator('#main-content h1')).toBeVisible();
+  await expect(page.locator('.related-section')).toBeHidden();
 });
 test('関連記事はタグの一致と記事 ID で選び、同名の記事も残す', async ({ page }) => {
   await sources(page, { articles: [post, { ...post, id: 'c'.repeat(32) }, { ...post, id: 'd'.repeat(32), tags: ['tagged'] }] });
