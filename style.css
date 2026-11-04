@@ -271,18 +271,6 @@ a {
     opacity: 1;
 }
 
-/* 内部リンク（タグ風）と区別する場合 */
-.scrapbox-tag {
-    color: #fff;
-    text-underline-offset: 4px;
-    transition: opacity 0.3s;
-    opacity: 0.6;
-}
-
-.scrapbox-tag:hover {
-    opacity: 1;
-}
-
 /* リンクや画像 */
 .indent {
     border-left: 1px solid rgba(255, 255, 255, 0.2);
@@ -310,27 +298,6 @@ a {
     /* 上に少し余白 */
     margin-bottom: 0.5em;
     /* 下に少し余白 */
-}
-
-/* --- Scrapbox Icons --- */
-/* 通常の img タグのスタイル設定を上書きして、文字と同じサイズにします */
-.indent img.scrapbox-icon,
-.scrapbox-icon {
-    display: inline-block !important;
-    /* ブロック化を解除し、文字と並ぶように強制 */
-    width: 1.2em !important;
-    /* 文字サイズに合わせる */
-    height: 1.2em !important;
-    vertical-align: middle;
-    /* 文字の中央に揃える */
-    margin: 0 0.2em !important;
-    /* 前後の余白を最小限に（ブロック用マージンを消す） */
-    border: none;
-    border-radius: 2px;
-}
-
-.text-content .scrapbox-icon {
-    margin: 0 2px !important;
 }
 
 #about-content img {

@@ -44,73 +44,25 @@
 
   <script src="vendor/marked.js"></script>
   <script src="vendor/dompurify.js"></script>
-  <script src="pure-source.js"></script>
-  <script src="script.js"></script>
+  <script src="pure-source.js?v=pure-only-20261104"></script>
+  <script src="script.js?v=pure-only-20261104"></script>
   <script>
     async function loadViewerPage() {
-      const params = new URLSearchParams(window.location.search);
-      const pageTitle = params.get('page');
-      const postId = params.get('post');
-      if (postId) {
-        try {
-          const post = await PureArticles.load(postId);
-          await fetchScrapboxData('related', post.title, post.tags);
-        } catch (error) {
-          document.getElementById('main-content').textContent = error.message;
-          document.querySelector('.related-section').style.display = 'none';
-        } finally { document.getElementById('loading').style.display = 'none'; }
+      const params = new URLSearchParams(location.search);
+      const id = params.get('post');
+      const loading = document.getElementById('loading');
+      const related = document.querySelector('.related-section');
+      related.hidden = true;
+      if (!id) {
+        loading.textContent = params.has('page') ? 'この記事の公開は終了しました。' : '記事を選択してください。';
         return;
       }
-      if (!pageTitle) { document.getElementById('loading').textContent = '記事を選択してください。'; return; }
-
       try {
-        const response = await fetch(`${PROXY_BASE}/api/pages/${PROJECT_NAME}/${encodeURIComponent(pageTitle)}/text`);
-        if (!response.ok) throw new Error('記事を取得できませんでした。');
-        const text = await response.text();
-        document.getElementById('loading').style.display = 'none';
-        document.getElementById('main-content').innerHTML = scrapboxToHtml(text);
-
-        // --- タグ抽出ロジックの拡張 ---
-        const foundTags = [];
-        const lowerText = text.toLowerCase();
-
-        // --- 正規のカテゴリタグのみを抽出する（LOG_TAGSに基づく） ---
-        const tagMatches = text.match(/\[(.*?)\]/g) || [];
-
-        tagMatches.forEach(match => {
-          // [ ] を取り除いた純粋な文字列にする
-          const tagName = match.replace(/[\[\]]/g, '');
-
-          // ★ 修正：LOG_TAGS に含まれている単語（かつ 'all' 以外）だけを 
-          // 「関連記事を呼び出すためのタグ」として認める
-          if (LOG_TAGS.includes(tagName) && tagName !== 'all') {
-            if (!foundTags.includes(tagName)) {
-              foundTags.push(tagName);
-            }
-          }
-        });
-
-        // console.log("関連記事の対象にするタグ:", foundTags);
-
-        // Log用タグ
-        // if (text.includes('[よもやま話]')) foundTags.push('[よもやま話]');
-        // if (lowerText.includes('[technique]')) foundTags.push('[technique]');
-        // if (lowerText.includes('[実験/習作]')) foundTags.push('[実験/習作]');
-
-        // Works用タグ (追加)
-        if (lowerText.includes('[art work]')) foundTags.push('[art work]');
-        if (lowerText.includes('[client work]')) foundTags.push('[client work]');
-
-        if (foundTags.length > 0) {
-          // 第二引数に全ページデータ取得後の処理を渡す
-          await fetchScrapboxData('related', pageTitle, foundTags);
-        }
-
-        document.title = `${pageTitle} - Santa NARUSE`;
-      } catch (err) {
-        document.getElementById('loading').textContent = '記事を取得できませんでした。';
-        console.error(err);
-      }
+        const post = await PureArticles.load(id);
+        await fetchPublicData('related', post.id, post.tags);
+      } catch (error) {
+        document.getElementById('main-content').textContent = error.message;
+      } finally { loading.style.display = 'none'; }
     }
     window.onload = loadViewerPage;
   </script>

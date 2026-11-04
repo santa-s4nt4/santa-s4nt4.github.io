@@ -28,7 +28,7 @@ const PureArticles = (() => {
       image: post.assets.length ? url(post.assets[0]) : '', pureId: post.id, tags: post.tags,
     }));
   }
-  const href = page => page.pureId ? `viewer.html?post=${encodeURIComponent(page.pureId)}` : `viewer.html?page=${encodeURIComponent(page.title)}`;
+  const href = page => `viewer.html?post=${encodeURIComponent(page.pureId)}`;
   const work = page => page.tags?.some(tag => ['art work', 'client work'].includes(tag.toLowerCase()));
   function video(value) {
     let parsed; try { parsed = new URL(value); } catch { return null; }
