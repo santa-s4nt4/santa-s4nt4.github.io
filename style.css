@@ -269,7 +269,8 @@ a {
     opacity: 0.6;
 }
 
-.external-link:hover {
+.external-link:hover,
+.external-link:focus-visible {
     opacity: 1;
 }
 
@@ -637,7 +638,13 @@ pre.code-block code {
     }
 }
 /* Markdown articles published from pure. */
-.text-content .pure-tag { text-decoration: none; }
+.text-content .pure-tag {
+    text-decoration: none;
+    opacity: 0.6;
+    transition: opacity 0.3s;
+}
+.text-content .pure-tag:hover,
+.text-content .pure-tag:focus-visible { opacity: 1; }
 /* One Markdown list level corresponds to one Scrapbox tab (20px).
    Cancel the parent's guide padding so nested levels do not drift. */
 .text-content :is(ul, ol) {

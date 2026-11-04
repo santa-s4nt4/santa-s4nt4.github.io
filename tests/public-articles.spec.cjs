@@ -10,12 +10,12 @@ test.afterEach(async ({ page }) => { expect(page.legacyRequests).toEqual([]); })
 const id = 'a'.repeat(32), asset = `assets/${'b'.repeat(64)}.webp`;
 const body = '# 公開された記事\n\n[tag]\n\n- 入れ子\n  - 続き\n\n- [x] 完了\n\n![画像](../' + asset + ')\n\nhttps://youtu.be/dQw4w9WgXcQ\n\n[外部](https://example.com)\n\n[会社文書](private.md)\n\n<img src=x onerror="window.attacked=1"><script>window.attacked=1</script>\n\n```html\n<script>code only</script>\n```';
 const post = { id, title: '公開された記事', tags: ['tag'], excerpt: 'excerpt', updatedAt: 1790000000000, markdownPath: `posts/title..with-dots--${id}.md`, assets: [asset], contentHash: createHash('sha256').update(body).digest('hex'), revision: '11111111-1111-4111-8111-111111111111' };
-async function sources(page, { articles = [post], pureFail = false } = {}) {
+async function sources(page, { articles = [post], pureFail = false, markdown = body } = {}) {
   await page.route('https://raw.githubusercontent.com/santa-s4nt4/pure-notes/**', route => {
     const url = route.request().url();
     if (pureFail) return route.fulfill({ status: 503, body: 'unavailable' });
     if (url.includes('/index.json')) return route.fulfill({ json: { version: 1, articles, states: {} } });
-    if (url.includes('/posts/')) return route.fulfill({ contentType: 'text/plain', body });
+    if (url.includes('/posts/')) return route.fulfill({ contentType: 'text/plain', body: markdown });
     return route.fulfill({ status: 404, body: 'not found' });
   });
   await page.route('https://www.youtube-nocookie.com/**', route => route.fulfill({ body: '<html></html>', contentType: 'text/html' }));
@@ -40,9 +40,44 @@ test('Markdown・タグ・画像・動画を安全に表示し、ローカルリ
   await expect(content.locator('script, [onerror]')).toHaveCount(0); expect(await page.evaluate(() => window.attacked)).toBeUndefined();
   await expect(content.locator('pre code')).toContainText('<script>code only</script>');
 });
+test('空行がなくても日付と字下げした箇条書きの階層を About と記事で分ける', async ({ page }) => {
+  const markdown = '# About\n2026.4 - Current\n- Creative\n2025.4 - 2026.3\n- Researcher\n  - Project\n    - Role\n  Parent continuation\n2024\n1. First\n2. Second\n2023\n- [x] Done\n\n```md\n- literal\nnot a list continuation\n```';
+  await sources(page, { articles: [{ ...post, title: 'About' }], markdown });
+  for (const [path, selector] of [['/about.html', '#about-content'], [`/viewer.html?post=${id}`, '#main-content']]) {
+    await page.goto(path);
+    const content = page.locator(selector);
+    await expect(content.locator('h1')).toHaveText('About');
+    await expect(content.locator(':scope > p')).toHaveText(['2026.4 - Current', '2025.4 - 2026.3', '2024', '2023']);
+    await expect(content.locator('li')).toHaveCount(7);
+    await expect(content.locator('li').filter({ hasText: /^Creative$/ })).toHaveCount(1);
+    await expect(content.locator('li li').first()).toHaveText(/^Project\s+Role\s*$/);
+    await expect(content.locator('li li li')).toHaveText('Role');
+    await expect(content.locator('li li').filter({ hasText: 'Parent continuation' })).toHaveCount(0);
+    await expect(content.locator(':scope > ul > li').filter({ hasText: 'Researcher' })).toContainText('Parent continuation');
+    await expect(content.locator(':scope > ol > li')).toHaveText(['First', 'Second']);
+    await expect(content.getByRole('checkbox')).toBeChecked();
+    await expect(content.locator('pre code')).toHaveText('- literal\nnot a list continuation\n');
+  }
+});
 test('取り下げ済み ID は本文を表示しない', async ({ page }) => {
   await sources(page, { articles: [] }); await page.goto(`/viewer.html?post=${id}`);
   await expect(page.locator('#main-content')).toContainText('取り下げられています'); await expect(page.locator('#main-content h1')).toHaveCount(0);
+});
+test('外部リンク・URL・タグは通常時に薄く表示し、ホバーすると白くなる', async ({ page }) => {
+  await sources(page, { articles: [{ ...post, title: 'About' }], markdown: '# About\n\n[外部](https://example.com)\n\nhttps://example.net/path\n\n[tag]' });
+  for (const [path, selector] of [['/about.html', '#about-content'], [`/viewer.html?post=${id}`, '#main-content']]) {
+    await page.goto(path);
+    const content = page.locator(selector);
+    await expect(content.locator('a.external-link')).toHaveCount(2);
+    for (const link of await content.locator('a').all()) {
+      await expect(link).toHaveCSS('opacity', '0.6');
+      await link.hover();
+      await expect(link).toHaveCSS('opacity', '1');
+      await page.mouse.move(0, 0);
+      await expect(link).toHaveCSS('opacity', '0.6');
+    }
+    await expect(content.locator('a.external-link').first()).toHaveCSS('text-decoration-line', 'underline');
+  }
 });
 test('公開記事が0件なら Works と Memorandum に空の一覧を表示する', async ({ page }) => {
   await sources(page, { articles: [] });

@@ -45,9 +45,38 @@ const PureArticles = (() => {
     }
     return null;
   }
+  // Published notes use each line's indentation rather than Markdown's lazy
+  // list continuation: an unindented date after a bullet starts a new block.
+  function explicitList(source) {
+    if (!this.rules.block.list.test(source)) return false;
+    const lines = source.split('\n');
+    const bullet = /^( {0,3})([*+-]|\d{1,9}[.)])(?:([ ]+)(.*)|$)/;
+    let contentIndent = 0;
+    let offset = 0;
+    for (const line of lines) {
+      let column = 0;
+      const expanded = [...line].map(character => {
+        const width = character === '\t' ? 4 - column % 4 : 1;
+        column += width;
+        return character === '\t' ? ' '.repeat(width) : character;
+      }).join('');
+      const indent = expanded.search(/\S/);
+      if (offset === 0 || (indent !== -1 && indent < contentIndent)) {
+        const match = bullet.exec(expanded);
+        if (!match) {
+          if (offset === 0) return false;
+          return marked.Tokenizer.prototype.list.call(this, source.slice(0, offset));
+        }
+        const padding = match[4] ? match[3].length : 1;
+        contentIndent = match[1].length + match[2].length + (padding > 4 ? 1 : padding);
+      }
+      offset += line.length + 1;
+    }
+    return false;
+  }
   function renderMarkdown(markdown, post) {
     const renderer = new marked.Marked({ gfm: true, breaks: true });
-    renderer.use({ extensions: [{
+    renderer.use({ tokenizer: { list: explicitList }, extensions: [{
       name: 'pureTag', level: 'inline', start: source => source.indexOf('['),
       tokenizer(source) {
         const match = /^\[([^\]\n]+)\](?![\[(])/.exec(source);
@@ -74,7 +103,10 @@ const PureArticles = (() => {
     }
     for (const link of fragment.querySelectorAll('a')) {
       const destination = link.getAttribute('href') || '';
-      if (/^https?:\/\//i.test(destination)) { link.target = '_blank'; link.rel = 'noopener noreferrer'; }
+      if (/^https?:\/\//i.test(destination)) {
+        link.classList.add('external-link');
+        link.target = '_blank'; link.rel = 'noopener noreferrer';
+      }
       else if (!/^memorandum\.html\?tag=/.test(destination) && !/^#/.test(destination)) {
         // Local/private paths are not public web pages. Keep their label readable.
         link.replaceWith(...link.childNodes);
