@@ -6,7 +6,7 @@ const PureArticles = (() => {
   const escape = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let currentFeed;
   const assetPath = path => /^assets\/[a-f0-9]{64}\.webp$/.test(path);
-  const postPath = path => typeof path === 'string' && /^posts\/[^/\\]+\.md$/.test(path) && !path.includes('..');
+  const postPath = path => typeof path === 'string' && /^posts\/[^/\\]+\.md$/.test(path);
   const url = path => root + path.split('/').map(encodeURIComponent).join('/');
   async function feed() {
     if (currentFeed) return currentFeed;

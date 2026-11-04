@@ -2,7 +2,7 @@ const { test, expect } = require('@playwright/test');
 const { createHash } = require('node:crypto');
 const id = 'a'.repeat(32), asset = `assets/${'b'.repeat(64)}.webp`;
 const body = '# 公開された記事\n\n[tag]\n\n- 入れ子\n  - 続き\n\n- [x] 完了\n\n![画像](../' + asset + ')\n\nhttps://youtu.be/dQw4w9WgXcQ\n\n[外部](https://example.com)\n\n[会社文書](private.md)\n\n<img src=x onerror="window.attacked=1"><script>window.attacked=1</script>\n\n```html\n<script>code only</script>\n```';
-const post = { id, title: '公開された記事', tags: ['tag'], excerpt: 'excerpt', updatedAt: 1790000000000, markdownPath: `posts/title--${id}.md`, assets: [asset], contentHash: createHash('sha256').update(body).digest('hex'), revision: '11111111-1111-4111-8111-111111111111' };
+const post = { id, title: '公開された記事', tags: ['tag'], excerpt: 'excerpt', updatedAt: 1790000000000, markdownPath: `posts/title..with-dots--${id}.md`, assets: [asset], contentHash: createHash('sha256').update(body).digest('hex'), revision: '11111111-1111-4111-8111-111111111111' };
 async function sources(page, { articles = [post], legacyFail = false, pureFail = false } = {}) {
   await page.route('https://raw.githubusercontent.com/santa-s4nt4/pure-notes/**', route => {
     const url = route.request().url();
