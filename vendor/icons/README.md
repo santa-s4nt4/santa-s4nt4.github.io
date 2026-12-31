@@ -4,3 +4,5 @@ Google の [Material Symbols](https://developers.google.com/fonts/docs/material_
 
 - 共通の設定は `FILL=0`、`GRAD=0`、`opsz=48` です。線の太さをそろえるため、Client Work の `work` は `wght=300`、ほかの4点は `wght=200` を使っています。
 - 取得元は `https://fonts.gstatic.com/s/i/short-term/release/materialsymbolssharp/{name}/wght{weight}/48px.svg` です。`{name}` は各 SVG の拡張子を除いたファイル名、`{weight}` はウェイトの数値です。
+
+サイトのファビコン、ホーム画面用アイコン、OGP 画像は `gesture.svg` のパスを白地にサイトの青で描画したものです。Playwright の Chromium をインストール後、リポジトリのルートで `npm run build:icons` を実行すると再生成できます。
