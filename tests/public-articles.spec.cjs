@@ -21,7 +21,8 @@ async function sources(page, { articles = [post], pureFail = false, markdown = b
     }
     return route.fulfill({ status: 404, body: 'not found' });
   });
-  await page.route('https://www.youtube-nocookie.com/**', route => route.fulfill({ body: '<html></html>', contentType: 'text/html' }));
+  await page.route(/^https:\/\/(?:www\.youtube-nocookie\.com|player\.vimeo\.com)\//, route =>
+    route.fulfill({ body: '<html></html>', contentType: 'text/html' }));
 }
 test('年のない記事は編集順に並べ、旧タグボタンを表示せず URL のタグで絞り込める', async ({ page }) => {
   await sources(page, { articles: [{ ...post, id: 'c'.repeat(32), title: '以前の公開記事', tags: ['other'], updatedAt: post.updatedAt - 1000 }, post] }); await page.goto('/memorandum.html');
@@ -105,6 +106,50 @@ test('画像に続く説明とリンクだけを図番号の下に移し、画�
     await expect(page.locator('article > ul > li').filter({ hasText: '通常のリスト' })).toBeVisible();
     await expect(page.getByText('Design:', { exact: true })).toHaveCount(1);
   }
+});
+test('YouTube・Vimeo の直下の説明だけを各動画の図番号に対応させる', async ({ page, isMobile }) => {
+  await sources(page, { markdown: [
+    '# 動画', 'https://youtu.be/ahKxwaJ3k_U', '- 撮影: [作家](https://example.com/)', '',
+    '本文', '- [記録映像](https://player.vimeo.com/video/12345)', '  - 記録の解説', '',
+    'https://www.youtube.com/embed/dQw4w9WgXcQ', '- 展示風景', '',
+    'https://vimeo.com/67890', '', '- 空行後のリスト', '',
+    '文中の[参照](https://youtu.be/ahKxwaJ3k_U)', '- 本文のリスト',
+  ].join('\n') });
+  await page.goto(`/viewer.html?post=${id}`);
+  const figures = page.locator('figure');
+  for (const mobile of [isMobile, !isMobile, isMobile]) {
+    await page.setViewportSize({ width: mobile ? 390 : 1280, height: 820 });
+    await expect(page.locator('.gallery')).toHaveCount(mobile ? 0 : 1);
+    await expect(figures.locator('iframe')).toHaveCount(4);
+    await expect(figures.locator('figcaption .frame-label')).toHaveText(['Fig. 1', 'Fig. 2', 'Fig. 3', 'Fig. 4']);
+    for (const [index, text] of ['撮影: 作家', '記録の解説', '展示風景'].entries()) {
+      await expect(figures.nth(index).locator('figcaption li')).toHaveText(text);
+    }
+    await expect(figures.last().locator('figcaption li')).toHaveCount(0);
+    await expect(figures.first().locator('figcaption a')).toHaveAttribute('href', 'https://example.com/');
+    await expect(page.getByRole('link', { name: '作家' })).toHaveCount(1);
+    await expect(page.getByRole('link', { name: '参照' })).toHaveAttribute('href', 'https://youtu.be/ahKxwaJ3k_U');
+    await expect(page.locator('article > ul > li').filter({ hasText: 'リスト' })).toHaveText(['空行後のリスト', '本文のリスト']);
+  }
+});
+test('貼り付けた埋め込みは許可された動画だけを再構築し、説明と開始位置を保持する', async ({ page }) => {
+  await sources(page, { markdown: [
+    '# 映像',
+    '<iframe width="640" src="https://www.youtube-nocookie.com/embed/ahKxwaJ3k_U?si=foo&amp;start=42" onload="window.attacked=1"></iframe>',
+    '- 記録映像', '',
+    '<div style="position:relative"><iframe src="https://player.vimeo.com/video/12345?h=abcd" allowfullscreen></iframe></div><script src="https://player.vimeo.com/api/player.js"></script>',
+    '- メイキング', '',
+    '<iframe src="https://example.com/embed/ahKxwaJ3k_U"></iframe>', '',
+    '~~~html', '<iframe src="https://player.vimeo.com/video/67890"></iframe>', '~~~',
+  ].join('\n') });
+  await page.goto(`/viewer.html?post=${id}`);
+  const frames = page.locator('article iframe');
+  await expect(frames).toHaveCount(2);
+  await expect(frames.first()).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/ahKxwaJ3k_U?start=42');
+  await expect(frames.last()).toHaveAttribute('src', 'https://player.vimeo.com/video/12345?h=abcd');
+  await expect(page.locator('figcaption li')).toHaveText(['記録映像', 'メイキング']);
+  await expect(page.locator('iframe[onload], article script')).toHaveCount(0);
+  await expect(page.locator('pre code')).toContainText('https://player.vimeo.com/video/67890');
 });
 test('コードブロックは指定言語を額縁に表示し、長い行は本文より小さい等幅文字で折り返す', async ({ page }) => {
   const long = 'abcdefgh'.repeat(55);

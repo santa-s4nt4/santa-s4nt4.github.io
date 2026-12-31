@@ -36,6 +36,9 @@ const PureArticles = (() => {
   function indexMetadata(post) {
     return { tags: post.tags, tagLines: post.tags.map(tag => [tag]), image: post.assets.length ? url(post.assets[0]) : '' };
   }
+  function inlineParts(block) {
+    return block.tokens?.filter(token => token.type !== 'text' || token.text.trim()) || [];
+  }
   async function readNote(post) {
     const response = await fetch(`${url(post.markdownPath)}?v=${encodeURIComponent(post.contentHash || post.updatedAt)}`, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error('記事を取得できませんでした。');
@@ -53,7 +56,7 @@ const PureArticles = (() => {
       if (previewVideo) return;
       if (standalone.has(token)) previewVideo = video(token.href);
       if (token.tokens && (token.type === 'paragraph' || token.type === 'text')) {
-        const parts = token.tokens.filter(t => t.type !== 'text' || t.text.trim());
+        const parts = inlineParts(token);
         for (const [i, part] of parts.entries()) {
           if (part.type !== 'link' || (i && parts[i - 1].type !== 'br')) continue;
           if (!parts[i + 1] || parts[i + 1].type === 'br') standalone.add(part);
@@ -79,7 +82,7 @@ const PureArticles = (() => {
     let parsed; try { parsed = new URL(value); } catch { return null; }
     if (!['https:', 'http:'].includes(parsed.protocol)) return null;
     const host = parsed.hostname.replace(/^www\./, '');
-    if (['youtu.be', 'youtube.com', 'm.youtube.com'].includes(host)) {
+    if (['youtu.be', 'youtube.com', 'm.youtube.com', 'youtube-nocookie.com'].includes(host)) {
       const id = host === 'youtu.be' ? parsed.pathname.slice(1) : parsed.pathname === '/watch' ? parsed.searchParams.get('v') : /^\/(?:shorts|embed|live)\/([^/]+)$/.exec(parsed.pathname)?.[1];
       if (!id || !/^[\w-]{11}$/.test(id)) return null;
       const time = parsed.searchParams.get('t') || parsed.searchParams.get('start');
@@ -97,6 +100,30 @@ const PureArticles = (() => {
       };
     }
     return null;
+  }
+  // Convert a pasted player to a normal video link before Marked treats the
+  // following caption as raw HTML. Only the canonical player URL survives.
+  function videoEmbed(source) {
+    const frame = /^ {0,3}(<div\b[^<>]*>\s*)?<iframe\b([^<>]*)>\s*<\/iframe>/i.exec(source);
+    if (!frame) return false;
+    const src = /\ssrc\s*=\s*(["'])(.*?)\1/i.exec(frame[2])?.[2];
+    const embed = src && video(src.replaceAll('&amp;', '&'));
+    if (!embed) return false;
+    // Vimeo's responsive snippet includes a wrapper and a player script.
+    // Consume those as part of the snippet without inserting either into the DOM.
+    let raw = frame[0];
+    if (frame[1]) {
+      const end = /^\s*<\/div>/i.exec(source.slice(raw.length));
+      if (!end) return false;
+      raw += end[0];
+    }
+    if (embed.vimeoURL) {
+      raw += /^\s*<script\s+src=["']https:\/\/player\.vimeo\.com\/api\/player\.js["']\s*>\s*<\/script>/i.exec(source.slice(raw.length))?.[0] || '';
+    }
+    const lineEnd = /^[ \t]*(?=\n|$)/.exec(source.slice(raw.length));
+    if (!lineEnd) return false;
+    raw += lineEnd[0];
+    return { type: 'paragraph', raw, text: embed.src, tokens: this.lexer.inline(`<${embed.src}>`) };
   }
   // Published notes use each line's indentation rather than Markdown's lazy
   // list continuation: an unindented date after a bullet starts a new block.
@@ -130,25 +157,26 @@ const PureArticles = (() => {
   const markdown = new marked.Marked({ gfm: true, breaks: true });
   // A blank line is still a separate token here. After HTML rendering an
   // unrelated list separated by a blank line would look like a caption.
-  function markImageCaptions(blocks) {
+  function markMediaCaptions(blocks) {
     for (const [i, block] of blocks.entries()) {
       if (block.type !== 'list') continue;
-      for (const item of block.items) markImageCaptions(item.tokens);
+      for (const item of block.items) markMediaCaptions(item.tokens);
       if (block.ordered || block.loose || !/^ {0,3}-\s/.test(block.raw)) continue;
       const previous = blocks[i - 1];
       if (previous?.type !== 'paragraph' && previous?.type !== 'text') continue;
-      const last = previous.tokens?.at(-1);
-      if (last?.type === 'image' || (last?.type === 'link' && last.tokens.length === 1 && last.tokens[0].type === 'image')) {
-        block.imageCaption = true;
-      }
+      const parts = inlineParts(previous);
+      const last = parts.at(-1);
+      const linkedImage = last?.type === 'link' && last.tokens.length === 1 && last.tokens[0].type === 'image';
+      const standaloneVideo = last?.type === 'link' && (parts.length === 1 || parts.at(-2).type === 'br') && video(last.href);
+      if (last?.type === 'image' || linkedImage || standaloneVideo) block.mediaCaption = true;
     }
   }
   markdown.use({
-    tokenizer: { list: explicitList },
+    tokenizer: { list: explicitList, html: videoEmbed },
     renderer: {
       list(token) {
-        if (!token.imageCaption) return false;
-        return '<ul class="image-description">' + token.items.map(item => this.listitem(item)).join('') + '</ul>\n';
+        if (!token.mediaCaption) return false;
+        return '<ul class="media-description">' + token.items.map(item => this.listitem(item)).join('') + '</ul>\n';
       },
     },
     extensions: [{
@@ -200,7 +228,7 @@ const PureArticles = (() => {
     }
   }
   function renderMarkdown(tokens, post) {
-    markImageCaptions(tokens);
+    markMediaCaptions(tokens);
     // Sanitize first. Raw HTML cannot add scripts, embeds, forms, styles or event handlers.
     const fragment = DOMPurify.sanitize(markdown.parser(tokens), {
       RETURN_DOM_FRAGMENT: true,
@@ -237,7 +265,8 @@ const PureArticles = (() => {
       const nodes = [...element.childNodes].filter(node => node.nodeType !== Node.TEXT_NODE || node.textContent.trim());
       for (const [i, candidate] of nodes.entries()) {
         if (i && nodes[i - 1].nodeName !== 'BR') continue;
-        if (nodes[i + 1] && nodes[i + 1].nodeName !== 'BR') continue;
+        const next = nodes[i + 1];
+        if (next && next.nodeName !== 'BR' && !next.matches?.('ul.media-description')) continue;
         const value = candidate.nodeType === Node.TEXT_NODE ? candidate.textContent.trim() : candidate.nodeName === 'A' ? candidate.getAttribute('href') : '';
         const embed = video(value);
         if (!embed) continue;

@@ -290,7 +290,7 @@ function arrangeMedia(article) {
     frame.append(node);
     const caption = document.createElement('figcaption');
     caption.append(frameLabel(`Fig. ${index + 1}`));
-    if (element.matches('img') && next?.matches('ul.image-description') &&
+    if (next?.matches('ul.media-description') &&
         !next.querySelector('img, .video-container, input, pre')) {
       caption.append(next);
     }
