@@ -18,7 +18,7 @@ function setupNavigation() {
     link.title = label;
     if (section === key) link.setAttribute('aria-current', 'page');
     const image = new Image();
-    image.src = `vendor/icons/${icon}.svg`;
+    image.src = `vendor/icons/${icon}.svg?v=2`;
     image.alt = label;
     link.append(image);
     nav.append(link);
@@ -42,7 +42,9 @@ function setupCursor() {
 }
 
 const category = { art: 'art work', cw: 'client work', diy: 'diy' };
-const hasTag = (page, tag) => page.tags.some(value => value.toLowerCase() === tag.toLowerCase());
+const categoryTags = new Set(Object.values(category));
+const tagKey = tag => tag.trim().toLowerCase();
+const hasTag = (page, tag) => page.tags.some(value => tagKey(value) === tagKey(tag));
 
 async function newestFirst() {
   return (await PureArticles.pages()).sort((a, b) => b.updated - a.updated || a.pureId.localeCompare(b.pureId));
@@ -50,13 +52,12 @@ async function newestFirst() {
 
 // Keep descriptive tags in the author's order, and put dates on the last line.
 function details(page) {
-  const categories = Object.values(category);
   const labels = new Set();
   const years = new Set();
   for (const line of page.tagLines) {
     const dates = [];
     for (const tag of line) {
-      if (categories.includes(tag.toLowerCase())) continue;
+      if (categoryTags.has(tagKey(tag))) continue;
       if (/^\d{4}(?:\s*[-–—]\s*\d{4})?$/.test(tag)) dates.push(tag.replace(/\s*[-–—]\s*/, ' - '));
       else labels.add(tag);
     }
@@ -68,20 +69,29 @@ function details(page) {
 function setupPreview(container) {
   const preview = document.getElementById('preview');
   const available = matchMedia('(min-width: 769px) and (hover: hover) and (pointer: fine)');
+  let current;
   function show(link) {
-    const src = link?.dataset.image;
-    if (!src || !available.matches) {
-      preview.replaceChildren();
-      return;
+    const src = available.matches && link?.dataset.image;
+    if (current && current.src === src) return;
+    if (current) {
+      // Let the old image finish fading even when the pointer moves directly
+      // to another work. No animation is queued with reduced motion enabled.
+      const previous = current;
+      current = null;
+      previous.onload = null;
+      previous.classList.remove('visible');
+      Promise.allSettled(previous.getAnimations().map(animation => animation.finished))
+        .then(() => previous.remove());
     }
-    if (preview.firstChild?.src === src) return;
+    if (!src) return;
     const image = new Image();
+    current = image;
     image.alt = '';
     image.referrerPolicy = 'no-referrer';
     image.onload = () => image.classList.add('visible');
     image.onerror = () => image.remove();
     image.src = src;
-    preview.replaceChildren(image);
+    preview.append(image);
   }
   function update() {
     show(container.querySelector('a:hover, a:focus-visible'));
@@ -147,6 +157,10 @@ async function loadProfile() {
   const heading = profile.querySelector('h1');
   if (heading?.textContent.trim().toLowerCase() === 'about') heading.hidden = true;
   const name = profile.querySelector('h2');
+  const portrait = name?.previousElementSibling;
+  if (portrait?.matches('p:has(> img:only-child)') && !portrait.textContent.trim()) {
+    portrait.classList.add('profile-portrait');
+  }
   if (name && !name.children.length) {
     const parts = name.textContent.split(/\s+\/\s+/);
     if (parts.length === 2) name.replaceChildren(parts[0], document.createElement('br'), parts[1]);
@@ -195,20 +209,32 @@ function arrangeMedia(article) {
 }
 
 async function loadRelated(post) {
-  if (!post.tags.length || post.title.trim().toLowerCase() === 'about') return;
-  const matches = (await newestFirst()).filter(page =>
-    page.pureId !== post.id && post.tags.some(tag => hasTag(page, tag))
-  );
-  if (!matches.length) return;
-  const grid = document.getElementById('related-grid');
-  for (const page of matches) {
-    const link = document.createElement('a');
-    link.href = PureArticles.href(page);
-    link.className = 'log-title';
-    link.textContent = page.title;
-    grid.append(link);
+  if (post.title.trim().toLowerCase() === 'about') return;
+  const tags = new Map();
+  for (const tag of post.tags) {
+    const key = tagKey(tag);
+    if (key && !categoryTags.has(key) && !tags.has(key)) tags.set(key, tag);
   }
-  grid.parentElement.hidden = false;
+  if (!tags.size) return;
+  const pages = (await newestFirst()).filter(page => page.pureId !== post.id);
+  const grid = document.getElementById('related-grid');
+  for (const tag of tags.values()) {
+    const matches = pages.filter(page => hasTag(page, tag));
+    if (!matches.length) continue;
+    const group = document.createElement('section');
+    const heading = document.createElement('h3');
+    heading.textContent = tag;
+    group.append(heading);
+    for (const page of matches) {
+      const link = document.createElement('a');
+      link.href = PureArticles.href(page);
+      link.className = 'log-title';
+      link.textContent = page.title;
+      group.append(link);
+    }
+    grid.append(group);
+  }
+  grid.parentElement.hidden = !grid.childElementCount;
 }
 
 async function loadViewer() {

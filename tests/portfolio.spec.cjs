@@ -63,12 +63,47 @@ test('一覧で制作年とジャンルを表示し、PCではどの行でも同
       await expect(page.locator('#cursor.large')).toBeVisible();
     }
   }
+  if (!isMobile) {
+    await expect(img).toHaveCSS('opacity', '1');
+    await img.evaluate(node => {
+      node.addEventListener('transitionrun', event => {
+        if (event.propertyName === 'opacity' && !node.classList.contains('visible')) {
+          node.parentElement.dataset.fading = 'true';
+        }
+      });
+    });
+  }
   await page.mouse.move(300, 12);
   await expect(img).toHaveCount(0);
+  if (!isMobile) await expect(page.locator('#preview')).toHaveAttribute('data-fading', 'true');
   await link.locator('span').last().click();
   await expect(page.locator('article h1')).toHaveText('Morphing Identity');
   await expect(page.locator('article')).not.toContainText('engineering');
   await expect(page.locator('article h2')).toHaveText('Credit');
+});
+
+test('アイコンの左端と一覧・記事・About の見出しの位置が揃う', async ({ page }) => {
+  let firstTitle;
+  for (const [path, selector] of [
+    ['/', '.entry-title'], ['/cw', '.entry-title'], ['/diy', '.entry-title'], ['/text', '.entry-title'],
+    ['/viewer.html?post=' + articles[1].id, 'article h1'], ['/about', '#about-content h2'],
+  ]) {
+    await page.goto(path);
+    const title = page.locator(selector).first();
+    await expect(title).toBeVisible();
+    const { x, y } = await title.boundingBox();
+    firstTitle ??= { x, y };
+    expect(x).toBeCloseTo(firstTitle.x, 0);
+    expect(y).toBeCloseTo(firstTitle.y, 0);
+    const icon = await page.locator('.global-header img').first().boundingBox();
+    expect(icon.x + icon.width / 6).toBeCloseTo(x, 0);
+    expect(await title.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none');
+    if (path === '/about') {
+      const portrait = await page.locator('#about-content img').boundingBox();
+      expect(portrait.y).toBeGreaterThan(icon.y + icon.height);
+      expect(portrait.y + portrait.height).toBeLessThan(y);
+    }
+  }
 });
 
 test('画像と動画に掲載順の番号を振り、画面幅に応じて独立スクロールと本文内表示を切り替える', async ({ page, isMobile }) => {
