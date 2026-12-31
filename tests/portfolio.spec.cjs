@@ -6,7 +6,7 @@ const cover = `![](../${photo})`;
 const notes = [
   ['Art', '[art work]\n[2023]-[2022]\n[interactive art]', cover],
   ['Morphing Identity', '[client work]\n[2023]-[2022]\n[Human-Computer Interaction]\n[engineering]',
-    `${cover}\nhttps://vimeo.com/12345\n## Credit\n本文\n${cover}\nhttps://youtu.be/ahKxwaJ3k_U\n${'続きです。'.repeat(500)}`],
+    `${cover}\nhttps://vimeo.com/12345\n## Credit\n本文\n${cover}\nhttps://youtu.be/ahKxwaJ3k_U\n${'続きです。'.repeat(500)}\n\n~~~zsh\necho hello\n~~~`],
   ['Making', '[DIY]\n[tools]', cover],
   ['制作記録', '[technique]\n[diy]', '制作の記録'],
   ['Memo', '[technique]', 'メモの本文'],
@@ -102,8 +102,9 @@ test('アイコンと見出しの位置を揃え、About の写真はPCで右側
     if (path === '/about') {
       const portrait = await page.locator('#about-content img').boundingBox();
       const area = await page.locator('.profile-portrait').boundingBox();
-      expect(portrait.width).toBeCloseTo(area.width / 2, 1);
-      expect(portrait.height).toBeCloseTo(area.height / 2, 1);
+      const scale = isMobile ? 1 : .5;
+      expect(portrait.width).toBeCloseTo(area.width * scale, 1);
+      expect(portrait.height).toBeCloseTo(area.height * scale, 1);
       expect(portrait.y).toBeGreaterThan(icon.y + icon.height);
       if (isMobile) {
         expect(portrait.y + portrait.height).toBeLessThan(y);
@@ -116,6 +117,24 @@ test('アイコンと見出しの位置を揃え、About の写真はPCで右側
       }
     }
   }
+});
+
+test('白い著作権欄は画面の下端に固定され、記事の最後まで読める', async ({ page }) => {
+  await page.goto('/viewer.html?post=' + articles[1].id);
+  const footer = page.locator('footer.site-footer');
+  const code = page.locator('article pre code');
+  await expect(footer).toHaveText('© 2026 Santa Naruse');
+  await expect(footer).toHaveCSS('position', 'fixed');
+  await expect(footer).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+  await expect(footer).toHaveCSS('font-weight', '200');
+  await expect(footer).toHaveCSS('font-size', await code.evaluate(node => getComputedStyle(node).fontSize));
+  const bar = await footer.boundingBox();
+  expect(bar.y + bar.height).toBeCloseTo(page.viewportSize().height, 0);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect((await footer.boundingBox()).y).toBeCloseTo(bar.y, 0);
+  const last = await page.locator('.code-frame').boundingBox();
+  expect(last.y + last.height).toBeLessThanOrEqual(bar.y);
 });
 
 test('画像と動画に掲載順の番号を振り、画面幅に応じて独立スクロールと本文内表示を切り替える', async ({ page, isMobile }) => {
@@ -136,7 +155,8 @@ test('画像と動画に掲載順の番号を振り、画面幅に応じて独�
       await expect(gallery.locator('figure')).toHaveCount(4);
       await expect(gallery).toHaveCSS('border-left', '1px solid rgb(28, 27, 216)');
       const pane = await gallery.boundingBox();
-      expect(pane.y + pane.height).toBeLessThan(page.viewportSize().height);
+      const footer = await page.locator('footer.site-footer').boundingBox();
+      expect(pane.y + pane.height).toBeCloseTo(footer.y, 0);
       const [a, b, c, d] = await figures.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
       expect(a.x).toBe(c.x);
       expect(b.x).toBe(d.x);

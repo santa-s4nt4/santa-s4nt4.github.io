@@ -6,6 +6,8 @@
   --icon: clamp(24px, 2vw, 32px);
   --target: var(--icon);
   --header-height: calc(var(--target) + 1rem);
+  --small-type: .85rem;
+  --footer-height: calc(1.6 * var(--small-type) + env(safe-area-inset-bottom, 0px));
   --start: max(16.2svh, var(--header-height) + 5.5rem);
   --column: clamp(280px, 26.5vw, 480px);
   --media-left: max(30vw, calc(var(--column) + 2 * var(--edge)));
@@ -64,6 +66,23 @@ button {
 .global-header a[href="/diy"] img { transform: translateY(4%) scale(1.1); }
 .global-header a[href="/text"] img { transform: scale(1.14); }
 .global-header a[href="/about"] img { transform: scale(.96); }
+
+/* The article and gallery end at the same white strip, even as they scroll independently. */
+:root:has(.site-footer) { scroll-padding-block-end: var(--footer-height); }
+.site-footer {
+  position: fixed;
+  z-index: 2;
+  inset: auto 0 0;
+  height: var(--footer-height);
+  padding-inline: var(--edge);
+  padding-block-end: env(safe-area-inset-bottom, 0px);
+  display: flex;
+  align-items: center;
+  background: white;
+  font-size: var(--small-type);
+  font-weight: 200;
+  line-height: 1.2;
+}
 
 #cursor { display: none; }
 @media (hover: hover) and (pointer: fine) {
@@ -206,7 +225,7 @@ button {
 /* On a large screen only the photographs and videos scroll in this pane. */
 .gallery {
   position: fixed;
-  inset-block: var(--media-top) clamp(24px, 4vh, 64px);
+  inset-block: var(--media-top) var(--footer-height);
   left: var(--media-left);
   width: var(--media-width);
   border-inline-start: var(--frame-border);
@@ -261,7 +280,7 @@ figcaption .image-description {
   overflow-wrap: anywhere;
   tab-size: 4;
   line-height: 1.65;
-  font-size: .85rem;
+  font-size: var(--small-type);
 }
 .text-content code {
   font-family: "Noto Sans Mono", "Gen Interface JP", monospace;
@@ -300,7 +319,7 @@ figcaption .image-description {
     width: min(28%, var(--start) - var(--header-height) - 1rem);
     aspect-ratio: 1;
   }
-  #about-content .profile-portrait img { object-position: left bottom; }
+  #about-content .profile-portrait img { width: 100%; height: 100%; object-position: left bottom; }
   #about-content h2:not(:first-of-type) { margin-top: 4.5em; }
 }
 
