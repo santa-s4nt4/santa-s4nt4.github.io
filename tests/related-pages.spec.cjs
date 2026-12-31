@@ -36,6 +36,19 @@ test('関連記事は分類用タグと数字を含むタグを除き、共通�
   await expect(grid.locator('h3')).toHaveText(['Audio/Visual', 'engineering']);
   await expect(grid.locator('section').first().locator('a')).toHaveText(['映像作品A', '映像作品B']);
   await expect(grid.locator('section').last().locator('a')).toHaveText(['開発']);
+  const spacing = await page.evaluate(() => {
+    function measure(heading, body) {
+      const title = document.querySelector(heading);
+      const content = document.querySelector(body);
+      return [
+        getComputedStyle(title).fontWeight, getComputedStyle(content).fontWeight,
+        getComputedStyle(content).lineHeight,
+        content.getBoundingClientRect().top - title.getBoundingClientRect().bottom,
+      ];
+    }
+    return [measure('article h1', 'article p'), measure('.related-section h2', '#related-grid h3')];
+  });
+  expect(spacing[1]).toEqual(spacing[0]);
 });
 
 test('分類用タグと数字を含むタグしか一致しない場合は関連記事を表示しない', async ({ page }) => {

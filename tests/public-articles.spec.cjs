@@ -82,6 +82,53 @@ test('公開済みの作品名とPureのファイル名は記事へ直接リン�
   await expect(article.getByRole('link', { name: '通常のタグ' })).toHaveAttribute('href', 'memorandum.html?tag=' + encodeURIComponent('通常のタグ'));
   await expect(article.locator('iframe')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/ahKxwaJ3k_U?start=8053');
 });
+test('画像に続く説明とリンクだけを図番号の下に移し、画面幅を変えても重複させない', async ({ page, isMobile }) => {
+  const photo = `![](../${asset})`;
+  await sources(page, { markdown: [
+    '# 写真', photo, photo, '- Design: [作家](https://example.com/)', '',
+    '本文', `- ${photo}`, '  - 図の解説', '', photo, '', '- 通常のリスト',
+  ].join('\n') });
+  await page.goto(`/viewer.html?post=${id}`);
+  const figures = page.locator('figure');
+  for (const mobile of [isMobile, !isMobile, isMobile]) {
+    await page.setViewportSize({ width: mobile ? 390 : 1280, height: 820 });
+    await expect(page.locator('.gallery')).toHaveCount(mobile ? 0 : 1);
+    await expect(figures).toHaveCount(4);
+    await expect(figures.locator('figcaption .frame-label')).toHaveText(['Fig. 1', 'Fig. 2', 'Fig. 3', 'Fig. 4']);
+    const caption = figures.nth(1).locator('figcaption');
+    await expect(caption.locator('li')).toHaveText('Design: 作家');
+    await expect(caption.locator('a')).toHaveAttribute('href', 'https://example.com/');
+    const label = await caption.locator('.frame-label').boundingBox();
+    expect((await caption.locator('li').boundingBox()).y).toBeGreaterThan(label.y + label.height);
+    await expect(figures.nth(2).locator('figcaption li')).toHaveText('図の解説');
+    await expect(figures.locator('li')).toHaveCount(2);
+    await expect(page.locator('article > ul > li').filter({ hasText: '通常のリスト' })).toBeVisible();
+    await expect(page.getByText('Design:', { exact: true })).toHaveCount(1);
+  }
+});
+test('コードブロックは指定言語を額縁に表示し、長い行は本文より小さい等幅文字で折り返す', async ({ page }) => {
+  const long = 'abcdefgh'.repeat(55);
+  await sources(page, { markdown: [
+    '# コード', '本文', '~~~python', long, '~~~', '',
+    '- 動作例', '  ~~~zsh', '  echo hello', '  ~~~', '', '~~~', 'plain', '~~~',
+  ].join('\n') });
+  await page.goto(`/viewer.html?post=${id}`);
+  const blocks = page.locator('.code-frame');
+  await expect(blocks.locator('.frame-label')).toHaveText(['python', 'zsh', 'code']);
+  await expect(blocks.first()).toHaveCSS('border-left', '1px solid rgb(28, 27, 216)');
+  await expect(blocks.first().locator('code')).toHaveText(long);
+  await expect(page.locator('figure, .gallery')).toHaveCount(0);
+  const code = blocks.first().locator('code');
+  await expect(code).toHaveCSS('font-family', /^"Noto Sans Mono"/);
+  await expect(code).toHaveCSS('font-weight', '200');
+  expect(await code.evaluate(async node => {
+    await document.fonts.ready;
+    const pre = node.parentElement;
+    return (await document.fonts.load('200 12px "Noto Sans Mono"')).length > 0 &&
+      parseFloat(getComputedStyle(node).fontSize) < parseFloat(getComputedStyle(node.closest('article')).fontSize) &&
+      pre.scrollWidth <= pre.clientWidth && pre.clientHeight > parseFloat(getComputedStyle(pre).lineHeight) * 2;
+  })).toBe(true);
+});
 test('空行がなくても日付と字下げした箇条書きの階層を About と記事で分ける', async ({ page }) => {
   const markdown = '# About\n2026.4 - Current\n- Creative\n2025.4 - 2026.3\n- Researcher\n  - Project\n    - Role\n  Parent continuation\n2024\n1. First\n2. Second\n2023\n- [x] Done\n\n```md\n- literal\nnot a list continuation\n```';
   await sources(page, { articles: [{ ...post, title: 'About' }], markdown });

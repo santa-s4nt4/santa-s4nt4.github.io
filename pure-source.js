@@ -43,20 +43,33 @@ const PureArticles = (() => {
     const sections = tokens.filter(token => token.type === 'pureTags');
     const tagLines = sections.length ? sections.flatMap(section => section.lines) : indexMetadata(post).tagLines;
     const tags = [...new Set(tagLines.flat())];
-    let image = '';
+    let image = '', previewVideo;
+    // Only links on their own line become video players. Mark them on their
+    // parent, then visit links and images in the original Markdown order.
+    const standalone = new Set();
     markdown.walkTokens(tokens, token => {
-      if (!image && token.type === 'image') image = imageURL(token.href, post);
+      if (image) return;
+      if (token.type === 'image') image = imageURL(token.href, post);
+      if (previewVideo) return;
+      if (standalone.has(token)) previewVideo = video(token.href);
+      if (token.tokens && (token.type === 'paragraph' || token.type === 'text')) {
+        const parts = token.tokens.filter(t => t.type !== 'text' || t.text.trim());
+        for (const [i, part] of parts.entries()) {
+          if (part.type !== 'link' || (i && parts[i - 1].type !== 'br')) continue;
+          if (!parts[i + 1] || parts[i + 1].type === 'br') standalone.add(part);
+        }
+      }
     });
-    return { tokens, tags, tagLines, image };
+    return { tokens, tags, tagLines, image, previewVideo };
   }
   async function pages() {
     const posts = (await feed()).articles.filter(post => !isAbout(post));
     return Promise.all(posts.map(async post => {
       // One unavailable Markdown file must not hide the other public articles.
-      const { tags, tagLines, image } = await note(post).catch(() => indexMetadata(post));
+      const { tags, tagLines, image, previewVideo } = await note(post).catch(() => indexMetadata(post));
       return {
         title: post.title, descriptions: tags.map(tag => `[${tag}]`), updated: post.updatedAt / 1000,
-        image, pureId: post.id, tags, tagLines,
+        image, previewVideo, pureId: post.id, tags, tagLines,
       };
     }));
   }
@@ -71,11 +84,17 @@ const PureArticles = (() => {
       if (!id || !/^[\w-]{11}$/.test(id)) return null;
       const time = parsed.searchParams.get('t') || parsed.searchParams.get('start');
       const start = /^(\d+)s?$/.exec(time)?.[1];
-      return { src: `https://www.youtube-nocookie.com/embed/${id}${start ? '?start=' + start : ''}`, title: 'YouTube' };
+      return { src: `https://www.youtube-nocookie.com/embed/${id}${start ? '?start=' + start : ''}`, title: 'YouTube', youtubeId: id };
     }
     if (['vimeo.com', 'player.vimeo.com'].includes(host)) {
       const match = /^\/(?:video\/)?(\d+)(?:\/([a-zA-Z0-9]+))?\/?$/.exec(parsed.pathname);
-      return match ? { src: `https://player.vimeo.com/video/${match[1]}${match[2] ? `?h=${match[2]}` : ''}`, title: 'Vimeo' } : null;
+      if (!match) return null;
+      const hash = match[2] || parsed.searchParams.get('h') || '';
+      if (hash && !/^[a-zA-Z0-9]+$/.test(hash)) return null;
+      return {
+        src: `https://player.vimeo.com/video/${match[1]}${hash ? '?h=' + hash : ''}`,
+        title: 'Vimeo', vimeoURL: `https://vimeo.com/${match[1]}${hash ? '/' + hash : ''}`,
+      };
     }
     return null;
   }
@@ -109,8 +128,29 @@ const PureArticles = (() => {
     return false;
   }
   const markdown = new marked.Marked({ gfm: true, breaks: true });
+  // A blank line is still a separate token here. After HTML rendering an
+  // unrelated list separated by a blank line would look like a caption.
+  function markImageCaptions(blocks) {
+    for (const [i, block] of blocks.entries()) {
+      if (block.type !== 'list') continue;
+      for (const item of block.items) markImageCaptions(item.tokens);
+      if (block.ordered || block.loose || !/^ {0,3}-\s/.test(block.raw)) continue;
+      const previous = blocks[i - 1];
+      if (previous?.type !== 'paragraph' && previous?.type !== 'text') continue;
+      const last = previous.tokens?.at(-1);
+      if (last?.type === 'image' || (last?.type === 'link' && last.tokens.length === 1 && last.tokens[0].type === 'image')) {
+        block.imageCaption = true;
+      }
+    }
+  }
   markdown.use({
     tokenizer: { list: explicitList },
+    renderer: {
+      list(token) {
+        if (!token.imageCaption) return false;
+        return '<ul class="image-description">' + token.items.map(item => this.listitem(item)).join('') + '</ul>\n';
+      },
+    },
     extensions: [{
       name: 'pureTags', level: 'block',
       tokenizer(source, tokens) {
@@ -160,6 +200,7 @@ const PureArticles = (() => {
     }
   }
   function renderMarkdown(tokens, post) {
+    markImageCaptions(tokens);
     // Sanitize first. Raw HTML cannot add scripts, embeds, forms, styles or event handlers.
     const fragment = DOMPurify.sanitize(markdown.parser(tokens), {
       RETURN_DOM_FRAGMENT: true,

@@ -101,6 +101,9 @@ test('アイコンと見出しの位置を揃え、About の写真はPCで右側
     expect(await title.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none');
     if (path === '/about') {
       const portrait = await page.locator('#about-content img').boundingBox();
+      const area = await page.locator('.profile-portrait').boundingBox();
+      expect(portrait.width).toBeCloseTo(area.width / 2, 1);
+      expect(portrait.height).toBeCloseTo(area.height / 2, 1);
       expect(portrait.y).toBeGreaterThan(icon.y + icon.height);
       if (isMobile) {
         expect(portrait.y + portrait.height).toBeLessThan(y);
@@ -108,7 +111,7 @@ test('アイコンと見出しの位置を揃え、About の写真はPCで右側
         const { width } = page.viewportSize();
         const name = await title.boundingBox();
         expect(portrait.x).toBeGreaterThan(name.x + name.width);
-        expect(portrait.width).toBeGreaterThan(width / 2);
+        expect(portrait.x + portrait.width / 2).toBeCloseTo(area.x + area.width / 2, 1);
         expect(portrait.x + portrait.width).toBeLessThanOrEqual(width);
       }
     }
@@ -132,6 +135,8 @@ test('画像と動画に掲載順の番号を振り、画面幅に応じて独�
     } else {
       await expect(gallery.locator('figure')).toHaveCount(4);
       await expect(gallery).toHaveCSS('border-left', '1px solid rgb(28, 27, 216)');
+      const pane = await gallery.boundingBox();
+      expect(pane.y + pane.height).toBeLessThan(page.viewportSize().height);
       const [a, b, c, d] = await figures.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
       expect(a.x).toBe(c.x);
       expect(b.x).toBe(d.x);
@@ -145,8 +150,24 @@ test('画像と動画に掲載順の番号を振り、画面幅に応じて独�
       expect(await gallery.evaluate(node => node.scrollTop)).toBe(120);
       await page.evaluate(() => window.scrollTo(0, 0));
     }
-    await expect(figures.first()).toHaveCSS('border-top', '1px solid rgb(28, 27, 216)');
-    await expect(figures.last()).toHaveCSS('border-bottom', '1px solid rgb(28, 27, 216)');
+    await expect(figures.first().locator('.media-frame')).toHaveCSS('border-top', '1px solid rgb(28, 27, 216)');
+    await expect(figures.last().locator('.media-frame')).toHaveCSS('border-bottom', '1px solid rgb(28, 27, 216)');
     await expect(page.locator('article iframe')).toHaveCount(2);
   }
+});
+
+test('Text だけ一覧の行間を半分にする', async ({ page, isMobile }) => {
+  async function spacing(path) {
+    await page.goto(path);
+    await expect(page.locator('.entry').first()).toBeVisible();
+    return page.locator('.entries').evaluate(node => {
+      const style = getComputedStyle(node);
+      const gap = parseFloat(style.rowGap);
+      return { gap, pitch: parseFloat(style.gridAutoRows.match(/[\d.]+px/)?.[0]) + gap };
+    });
+  }
+  const art = await spacing('/');
+  const text = await spacing('/text');
+  expect(text.gap).toBeCloseTo(art.gap / 2, 1);
+  if (!isMobile) expect(text.pitch).toBeCloseTo(art.pitch / 2, 1);
 });

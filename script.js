@@ -56,7 +56,7 @@ function typeset(root) {
   while (walker.nextNode()) {
     const node = walker.currentNode;
     if (!node.data.trim() || /^https?:\/\//i.test(node.data.trim())) continue;
-    if (!node.parentElement.closest('pre, code, figure, [hidden], .typesetting-wrapper')) nodes.push(node);
+    if (!node.parentElement.closest('pre, code, .frame-label, [hidden], .typesetting-wrapper')) nodes.push(node);
   }
   const template = document.createElement('template');
   for (const node of nodes) {
@@ -111,32 +111,67 @@ function details(page) {
 function setupPreview(container) {
   const preview = document.getElementById('preview');
   const available = matchMedia('(min-width: 769px) and (hover: hover) and (pointer: fine)');
-  let current;
-  function show(link) {
-    const src = available.matches && link?.dataset.image;
-    if (current && current.src === src) return;
+  const thumbnails = new Map();
+  function vimeoThumbnail(url) {
+    if (!thumbnails.has(url)) {
+      const endpoint = 'https://vimeo.com/api/oembed.json?url=' + encodeURIComponent(url) + '&width=1280';
+      const request = fetch(endpoint, { referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(5000) })
+        .then(response => response.ok ? response.json() : null)
+        .then(data => {
+          const src = data?.thumbnail_url;
+          return /^https:\/\/i\.vimeocdn\.com\//i.test(src) ? src : '';
+        }).catch(() => '');
+      thumbnails.set(url, request);
+    }
+    return thumbnails.get(url);
+  }
+  let current, active;
+  async function show(link) {
+    if (active === link) return;
+    active = link;
     if (current) {
       // Let the old image finish fading even when the pointer moves directly
       // to another work. No animation is queued with reduced motion enabled.
       const previous = current;
       current = null;
-      previous.onload = null;
+      previous.onload = previous.onerror = null;
       previous.classList.remove('visible');
       Promise.allSettled(previous.getAnimations().map(animation => animation.finished))
         .then(() => previous.remove());
     }
-    if (!src) return;
+    if (!link) return;
+    const { youtube, vimeo, image: fallback } = link.dataset;
+    if (!youtube && !vimeo && !fallback) return;
     const image = new Image();
     current = image;
     image.alt = '';
     image.referrerPolicy = 'no-referrer';
-    image.onload = () => image.classList.add('visible');
-    image.onerror = () => image.remove();
-    image.src = src;
+    const sources = [];
+    if (youtube) {
+      const base = `https://i.ytimg.com/vi/${youtube}/`;
+      sources.push(base + 'maxresdefault.jpg', base + 'hqdefault.jpg');
+    } else if (vimeo) {
+      const src = await vimeoThumbnail(vimeo);
+      if (image !== current) return;
+      if (src) sources.push(src);
+    }
+    if (fallback) sources.push(fallback);
+    if (!sources.length) return;
+    function nextSource() {
+      if (sources.length) image.src = sources.shift();
+      else image.remove();
+    }
+    image.onload = () => {
+      // YouTube sometimes serves a decodable 120 × 90 placeholder on a 404.
+      if (youtube && image.src !== fallback && image.naturalWidth === 120 && image.naturalHeight === 90) nextSource();
+      else image.classList.add('visible');
+    };
+    image.onerror = nextSource;
+    nextSource();
     preview.append(image);
   }
   function update() {
-    show(container.querySelector('a:hover, a:focus-visible'));
+    show(available.matches ? container.querySelector('a:hover, a:focus-visible') : null);
   }
   for (const event of ['pointerover', 'pointerout', 'focusin', 'focusout']) {
     container.addEventListener(event, update);
@@ -149,6 +184,8 @@ function entry(page) {
   link.className = section === 'text' ? 'entry log-row' : 'entry work-row';
   link.href = PureArticles.href(page);
   if (page.image) link.dataset.image = page.image;
+  if (page.previewVideo?.youtubeId) link.dataset.youtube = page.previewVideo.youtubeId;
+  if (page.previewVideo?.vimeoURL) link.dataset.vimeo = page.previewVideo.vimeoURL;
   const title = document.createElement('h3');
   title.className = 'entry-title';
   if (section === 'text') title.classList.add('log-title');
@@ -203,6 +240,33 @@ async function loadProfile() {
   typesetArticle(profile);
 }
 
+function frameLabel(text) {
+  const label = document.createElement('span');
+  label.className = 'frame-label';
+  label.textContent = text;
+  return label;
+}
+
+function frameCode(article) {
+  for (const pre of article.querySelectorAll('pre:has(> code)')) {
+    const code = pre.querySelector('code');
+    let language = [...code.classList].find(name => name.startsWith('language-'))?.slice(9);
+    // Older Scrapbox imports put a script identifier on its own line
+    // immediately before the unlabelled fence.
+    const line = pre.previousElementSibling?.lastChild;
+    if (!language && line?.nodeType === Node.TEXT_NODE && line.previousSibling?.nodeName === 'BR' &&
+        /^[\w-]+_script$/i.test(line.data.trim())) {
+      language = line.data.trim();
+      line.previousSibling.remove();
+      line.remove();
+    }
+    const frame = document.createElement('div');
+    frame.className = 'code-frame';
+    pre.replaceWith(frame);
+    frame.append(pre, frameLabel(language || 'code'));
+  }
+}
+
 // Each placeholder remembers the original reading position when the two
 // independent desktop columns become one continuous article on a phone.
 function arrangeMedia(article) {
@@ -216,13 +280,21 @@ function arrangeMedia(article) {
   const items = media.map((element, index) => {
     const link = element.closest('a');
     const node = link && !link.textContent.trim() && link.childElementCount === 1 ? link : element;
+    const next = node.nextElementSibling || node.parentElement.nextElementSibling;
     const slot = document.createElement('span');
     slot.className = 'media-slot';
     node.replaceWith(slot);
     const figure = document.createElement('figure');
+    const frame = document.createElement('div');
+    frame.className = 'media-frame';
+    frame.append(node);
     const caption = document.createElement('figcaption');
-    caption.textContent = `Fig. ${index + 1}`;
-    figure.append(node, caption);
+    caption.append(frameLabel(`Fig. ${index + 1}`));
+    if (element.matches('img') && next?.matches('ul.image-description') &&
+        !next.querySelector('img, .video-container, input, pre')) {
+      caption.append(next);
+    }
+    figure.append(frame, caption);
     return { slot, figure };
   });
   for (const block of article.querySelectorAll('p, li, ul, ol')) {
@@ -289,6 +361,7 @@ async function loadViewer() {
       title.textContent = post.title;
       article.prepend(title);
     }
+    frameCode(article);
     arrangeMedia(article);
     typesetArticle(article);
     loadRelated(post).catch(console.error);
