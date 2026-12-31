@@ -1,45 +1,30 @@
 <!DOCTYPE html>
 <html lang="ja">
-
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>About - Santa NARUSE</title>
-  <link rel="stylesheet" href="style.css?v=content-20261105">
   <meta property="og:title" content="About - Santa NARUSE">
   <meta property="og:type" content="article">
-  <meta property="og:url" content="https://santa-s4nt4.github.io/about.html">
-  <meta property="og:image" content="https://santa-s4nt4.github.io/ogp.png">
+  <meta property="og:url" content="https://poin7s.com/about">
+  <meta property="og:image" content="https://poin7s.com/ogp.png">
   <meta property="og:site_name" content="Santa NARUSE">
   <meta property="og:description" content="Santa NARUSE Portfolio - About">
+  <link rel="icon" href="vendor/icons/gesture.svg">
+  <link rel="stylesheet" href="vendor/fonts/200.css">
+  <link rel="stylesheet" href="vendor/fonts/300.css">
+  <link rel="stylesheet" href="style.css?v=portfolio-1">
+  <script defer src="vendor/marked.js"></script>
+  <script defer src="vendor/dompurify.js"></script>
+  <script defer src="pure-source.js?v=portfolio-1"></script>
+  <script defer src="script.js?v=portfolio-1"></script>
 </head>
-
-<body>
-
+<body data-section="about">
   <header class="global-header">
-    <div class="logo">
-      <a href="index.html">Santa NARUSE</a>
-    </div>
-    <nav class="top-menu">
-      <div class="menu-item">
-        <a href="index.html">Works</a>
-      </div>
-      <div class="menu-item active">
-        <a href="about.html">About</a>
-      </div>
-      <div class="menu-item">
-        <a href="memorandum.html">Memorandum</a>
-      </div>
-    </nav>
+    <nav aria-label="ページ"></nav>
   </header>
-
   <main id="about-content" class="text-content" aria-live="polite">
-    <p class="loading">Loading profile...</p>
+    <p>Loading…</p>
   </main>
-  <script src="vendor/marked.js"></script>
-  <script src="vendor/dompurify.js"></script>
-  <script src="pure-source.js?v=pure-content-20261105"></script>
-  <script>window.onload = () => PureArticles.loadAbout();</script>
 </body>
-
 </html>

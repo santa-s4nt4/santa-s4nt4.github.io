@@ -1,99 +1,242 @@
-let allPages = [];
-const workTags = new Set(['art work', 'client work']);
-const tagsOf = page => page.tags.map(tag => tag.toLowerCase());
+'use strict';
 
-function setupLogFilters(selected) {
-  const nav = document.querySelector('.filter-nav');
-  if (!nav) return;
-  const tags = ['all', ...new Set(allPages.filter(page => !PureArticles.work(page)).flatMap(page => page.tags).filter(tag => tag !== 'all'))];
-  if (!tags.includes(selected)) tags.push(selected);
-  nav.replaceChildren();
-  for (const tag of tags) {
-    const button = document.createElement('button');
-    button.textContent = tag; button.className = 'filter-btn';
-    button.onclick = () => displayLog(tag);
-    nav.appendChild(button);
+const section = document.body.dataset.section;
+const params = new URLSearchParams(location.search);
+const navigation = [
+  ['art', '/', 'gesture', 'Art Work'],
+  ['cw', '/cw', 'work', 'Client Work'],
+  ['diy', '/diy', 'tools_power_drill', 'DIY'],
+  ['text', '/text', 'keyboard', 'Text'],
+  ['about', '/about', 'falling', 'About'],
+];
+
+function setupNavigation() {
+  const nav = document.querySelector('.global-header nav');
+  for (const [key, href, icon, label] of navigation) {
+    const link = document.createElement('a');
+    link.href = href;
+    link.title = label;
+    if (section === key) link.setAttribute('aria-current', 'page');
+    const image = new Image();
+    image.src = `vendor/icons/${icon}.svg`;
+    image.alt = label;
+    link.append(image);
+    nav.append(link);
   }
 }
 
-async function fetchPublicData(pageType, currentId = null, foundTags = []) {
+function setupCursor() {
+  const cursor = document.createElement('div');
+  cursor.id = 'cursor';
+  cursor.hidden = true;
+  document.body.append(cursor);
+  const hide = () => { cursor.hidden = true; };
+  document.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse') return hide();
+    cursor.style.transform = `translate3d(${event.clientX}px, ${event.clientY}px, 0)`;
+    cursor.classList.toggle('large', !!event.target.closest('a, button'));
+    cursor.hidden = false;
+  });
+  document.documentElement.addEventListener('pointerleave', hide);
+  window.addEventListener('blur', hide);
+}
+
+const category = { art: 'art work', cw: 'client work', diy: 'diy' };
+const hasTag = (page, tag) => page.tags.some(value => value.toLowerCase() === tag.toLowerCase());
+
+async function newestFirst() {
+  return (await PureArticles.pages()).sort((a, b) => b.updated - a.updated || a.pureId.localeCompare(b.pureId));
+}
+
+// Keep descriptive tags in the author's order, and put dates on the last line.
+function details(page) {
+  const categories = Object.values(category);
+  const labels = new Set();
+  const years = new Set();
+  for (const line of page.tagLines) {
+    const dates = [];
+    for (const tag of line) {
+      if (categories.includes(tag.toLowerCase())) continue;
+      if (/^\d{4}(?:\s*[-–—]\s*\d{4})?$/.test(tag)) dates.push(tag.replace(/\s*[-–—]\s*/, ' - '));
+      else labels.add(tag);
+    }
+    if (dates.length) years.add(dates.join(' - '));
+  }
+  return [...labels, ...years];
+}
+
+function setupPreview(container) {
+  const preview = document.getElementById('preview');
+  const available = matchMedia('(min-width: 769px) and (hover: hover) and (pointer: fine)');
+  function show(link) {
+    const src = link?.dataset.image;
+    if (!src || !available.matches) {
+      preview.replaceChildren();
+      return;
+    }
+    if (preview.firstChild?.src === src) return;
+    const image = new Image();
+    image.alt = '';
+    image.referrerPolicy = 'no-referrer';
+    image.onload = () => image.classList.add('visible');
+    image.onerror = () => image.remove();
+    image.src = src;
+    preview.replaceChildren(image);
+  }
+  function update() {
+    show(container.querySelector('a:hover, a:focus-visible'));
+  }
+  for (const event of ['pointerover', 'pointerout', 'focusin', 'focusout']) {
+    container.addEventListener(event, update);
+  }
+  available.addEventListener('change', update);
+}
+
+function entry(page) {
+  const link = document.createElement('a');
+  link.className = section === 'text' ? 'entry log-row' : 'entry work-row';
+  link.href = PureArticles.href(page);
+  if (page.image) link.dataset.image = page.image;
+  const title = document.createElement('h3');
+  title.className = 'entry-title';
+  if (section === 'text') title.classList.add('log-title');
+  title.textContent = page.title;
+  link.append(title);
+  for (const value of details(page)) {
+    const label = document.createElement('span');
+    label.textContent = value;
+    link.append(label);
+  }
+  return link;
+}
+
+async function loadIndex() {
+  const container = document.querySelector('.entries');
   try {
-    allPages = (await PureArticles.pages()).sort((a, b) => b.updated - a.updated || a.pureId.localeCompare(b.pureId));
-    if (pageType === 'works') displayWorks('all');
-    else if (pageType === 'log') {
-      const selected = new URLSearchParams(location.search).get('tag') || 'all';
-      setupLogFilters(selected); displayLog(selected);
-    } else if (pageType === 'related') displayRelatedLinks(currentId, foundTags);
+    const pages = await newestFirst();
+    const listing = pages.filter(page => section === 'text' ? !PureArticles.work(page) : hasTag(page, category[section]));
+    setupPreview(container);
+    const filters = document.querySelector('.filter-nav');
+    function display(tag) {
+      const filtered = tag === 'all' ? listing : listing.filter(page => hasTag(page, tag));
+      container.replaceChildren(...filtered.map(entry));
+      if (!filtered.length) container.textContent = '公開された記事はまだありません。';
+      for (const button of filters?.children || []) {
+        button.setAttribute('aria-pressed', String(button.textContent === tag));
+      }
+    }
+    if (filters) {
+      const tags = new Set(['all', ...listing.flatMap(page => page.tags)]);
+      for (const tag of tags) {
+        const button = document.createElement('button');
+        button.textContent = tag;
+        button.addEventListener('click', () => display(tag));
+        filters.append(button);
+      }
+    }
+    display(params.get('tag') || 'all');
   } catch (error) {
     console.error(error);
-    const target = document.getElementById(pageType === 'works' ? 'works-grid' : pageType === 'log' ? 'log-grid' : 'related-grid');
-    if (target) target.textContent = '記事の一覧を取得できませんでした。時間をおいて再読み込みしてください。';
+    container.textContent = '記事の一覧を取得できませんでした。時間をおいて再読み込みしてください。';
   }
 }
 
-function displayRelatedLinks(currentId, tags) {
-  const container = document.getElementById('related-grid');
-  const section = document.querySelector('.related-section');
-  if (!container || !section) return;
-  const selected = new Set(tags.map(tag => tag.toLowerCase()));
-  const pages = allPages.filter(page => page.pureId !== currentId && tagsOf(page).some(tag => selected.has(tag)));
-  section.hidden = pages.length === 0;
-  if (!pages.length) return;
-  const works = tags.some(tag => workTags.has(tag.toLowerCase()));
-  container.classList.toggle('log-list', !works);
-  if (works) renderGrid(pages, container); else renderLogList(pages, container);
-}
-
-function displayLog(filter) {
-  const container = document.getElementById('log-grid');
-  if (!container) return;
-  for (const button of document.querySelectorAll('.filter-btn')) button.classList.toggle('active', button.textContent === filter);
-  renderLogList(allPages.filter(page => !PureArticles.work(page) && (filter === 'all' || tagsOf(page).includes(filter.toLowerCase()))), container);
-}
-
-function renderLogList(pages, container) {
-  container.replaceChildren();
-  if (!pages.length) { emptyList(container); return; }
-  for (const page of pages) {
-    const row = document.createElement('div'); row.className = 'log-row';
-    const date = new Date(page.updated * 1000);
-    const dateLabel = [String(date.getFullYear()).slice(-2), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('/');
-    row.innerHTML = `
-      <a href="${PureArticles.href(page)}" class="log-link">
-        <div class="log-title-area"><span class="log-date">${dateLabel}</span><h3 class="log-title">${PureArticles.escape(page.title)}</h3></div>
-        <div class="log-type-tag">${PureArticles.escape(page.tags[0] || '')}</div>
-      </a>`;
-    container.appendChild(row);
+async function loadProfile() {
+  await PureArticles.loadAbout();
+  const profile = document.getElementById('about-content');
+  const heading = profile.querySelector('h1');
+  if (heading?.textContent.trim().toLowerCase() === 'about') heading.hidden = true;
+  const name = profile.querySelector('h2');
+  if (name && !name.children.length) {
+    const parts = name.textContent.split(/\s+\/\s+/);
+    if (parts.length === 2) name.replaceChildren(parts[0], document.createElement('br'), parts[1]);
   }
 }
 
-function displayWorks(filter) {
-  const container = document.getElementById('works-grid');
-  if (!container) return;
-  for (const button of document.querySelectorAll('.filter-nav .filter-btn')) button.classList.toggle('active', button.textContent.trim().toLowerCase() === filter.toLowerCase());
-  renderGrid(allPages.filter(page => PureArticles.work(page) && (filter === 'all' || tagsOf(page).includes(filter.toLowerCase()))), container);
-}
+// Each placeholder remembers the original reading position when the two
+// independent desktop columns become one continuous article on a phone.
+function arrangeMedia(article) {
+  const media = [...article.querySelectorAll('img, .video-container')];
+  if (!media.length) return;
+  const gallery = document.createElement('section');
+  gallery.className = 'gallery';
+  gallery.setAttribute('aria-label', '画像・動画');
+  gallery.tabIndex = 0;
 
-function emptyList(container) {
-  const message = document.createElement('p'); message.className = 'loading'; message.textContent = '公開された記事はまだありません。';
-  container.appendChild(message);
-}
-
-function renderGrid(pages, container) {
-  container.replaceChildren();
-  if (!pages.length) { emptyList(container); return; }
-  const previewImage = document.getElementById('hover-preview-image');
-  const previewContainer = document.getElementById('hover-preview-container');
-  for (const page of pages) {
-    const row = document.createElement('div'); row.className = 'work-row';
-    const type = tagsOf(page).includes('art work') ? 'art work' : 'client work';
-    row.innerHTML = `<a href="${PureArticles.href(page)}" class="row-link"><div class="title-area"><h3>${PureArticles.escape(page.title)}</h3></div><div class="type-tag">${type}</div></a>`;
-    if (previewImage && previewContainer) {
-      row.addEventListener('mouseenter', () => {
-        if (page.image) { previewImage.style.backgroundImage = `url("${page.image}")`; previewContainer.style.opacity = '1'; }
-      });
-      row.addEventListener('mouseleave', () => { previewContainer.style.opacity = '0'; });
+  const items = media.map((element, index) => {
+    const link = element.closest('a');
+    const node = link && !link.textContent.trim() && link.childElementCount === 1 ? link : element;
+    const slot = document.createElement('span');
+    slot.className = 'media-slot';
+    node.replaceWith(slot);
+    const figure = document.createElement('figure');
+    const caption = document.createElement('figcaption');
+    caption.textContent = `Fig. ${index + 1}`;
+    figure.append(node, caption);
+    return { slot, figure };
+  });
+  for (const block of article.querySelectorAll('p, li, ul, ol')) {
+    if (!block.textContent.trim() && block.querySelector('.media-slot') && !block.querySelector('input')) {
+      block.classList.add('media-only');
     }
-    container.appendChild(row);
+  }
+  const desktop = matchMedia('(min-width: 769px)');
+  function layout() {
+    if (desktop.matches) {
+      for (const { figure } of items) gallery.append(figure);
+      article.append(gallery);
+    } else {
+      for (const { slot, figure } of items) slot.after(figure);
+      gallery.remove();
+    }
+  }
+  layout();
+  desktop.addEventListener('change', layout);
+}
+
+async function loadRelated(post) {
+  if (!post.tags.length || post.title.trim().toLowerCase() === 'about') return;
+  const matches = (await newestFirst()).filter(page =>
+    page.pureId !== post.id && post.tags.some(tag => hasTag(page, tag))
+  );
+  if (!matches.length) return;
+  const grid = document.getElementById('related-grid');
+  for (const page of matches) {
+    const link = document.createElement('a');
+    link.href = PureArticles.href(page);
+    link.className = 'log-title';
+    link.textContent = page.title;
+    grid.append(link);
+  }
+  grid.parentElement.hidden = false;
+}
+
+async function loadViewer() {
+  const id = params.get('post');
+  const loading = document.getElementById('loading');
+  const article = document.getElementById('main-content');
+  if (!id) {
+    loading.textContent = params.has('page') ? 'この記事の公開は終了しました。' : '記事を選択してください。';
+    return;
+  }
+  try {
+    const post = await PureArticles.load(id, article);
+    if (!article.querySelector('h1')) {
+      const title = document.createElement('h1');
+      title.textContent = post.title;
+      article.prepend(title);
+    }
+    arrangeMedia(article);
+    loadRelated(post).catch(console.error);
+  } catch (error) {
+    article.textContent = error.message;
+  } finally {
+    loading.hidden = true;
   }
 }
+
+setupNavigation();
+setupCursor();
+if (section === 'viewer') loadViewer();
+else if (section === 'about') loadProfile();
+else loadIndex();

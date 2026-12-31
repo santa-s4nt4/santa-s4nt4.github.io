@@ -63,7 +63,7 @@ test('取り下げ済み ID は本文を表示しない', async ({ page }) => {
   await sources(page, { articles: [] }); await page.goto(`/viewer.html?post=${id}`);
   await expect(page.locator('#main-content')).toContainText('取り下げられています'); await expect(page.locator('#main-content h1')).toHaveCount(0);
 });
-test('外部リンク・URL・タグは通常時に薄く表示し、ホバーすると白くなる', async ({ page }) => {
+test('外部リンク・URL・タグは通常時に薄く表示し、ホバーすると不透明になる', async ({ page }) => {
   await sources(page, { articles: [{ ...post, title: 'About' }], markdown: '# About\n\n[外部](https://example.com)\n\nhttps://example.net/path\n\n[tag]' });
   for (const [path, selector] of [['/about.html', '#about-content'], [`/viewer.html?post=${id}`, '#main-content']]) {
     await page.goto(path);

@@ -1,58 +1,32 @@
 <!DOCTYPE html>
 <html lang="ja">
-
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Works - Santa NARUSE</title>
-  <link rel="stylesheet" href="style.css?v=content-20261105">
-  <meta property="og:title" content="Works - Santa NARUSE">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Art Work - Santa NARUSE</title>
+  <meta property="og:title" content="Art Work - Santa NARUSE">
   <meta property="og:type" content="website">
-  <meta property="og:url" content="https://santa-s4nt4.github.io/">
-  <meta property="og:image" content="https://santa-s4nt4.github.io/ogp.png">
+  <meta property="og:url" content="https://poin7s.com/">
+  <meta property="og:image" content="https://poin7s.com/ogp.png">
   <meta property="og:site_name" content="Santa NARUSE">
-  <meta property="og:description" content="Santa NARUSE Portfolio - Works">
+  <meta property="og:description" content="Santa NARUSE Portfolio - Art Work">
+  <link rel="icon" href="vendor/icons/gesture.svg">
+  <link rel="stylesheet" href="vendor/fonts/200.css">
+  <link rel="stylesheet" href="vendor/fonts/300.css">
+  <link rel="stylesheet" href="style.css?v=portfolio-1">
+  <script defer src="vendor/marked.js"></script>
+  <script defer src="pure-source.js?v=portfolio-1"></script>
+  <script defer src="script.js?v=portfolio-1"></script>
 </head>
-
-<body class="index-body">
-  <div id="hover-preview-container">
-    <div id="hover-preview-image"></div>
-  </div>
-
+<body data-section="art">
   <header class="global-header">
-    <div class="logo">
-      <a href="/">Santa NARUSE</a>
-    </div>
-    <nav class="top-menu">
-      <div class="menu-item active">
-        <a href="/">Works</a>
-      </div>
-      <div class="menu-item">
-        <a href="about.html">About</a>
-      </div>
-      <div class="menu-item">
-        <a href="memorandum.html">Memorandum</a>
-      </div>
-    </nav>
+    <nav aria-label="ページ"></nav>
   </header>
-
-  <main class="list-container">
-    <nav class="filter-nav">
-      <button onclick="displayWorks('all')" class="filter-btn active">All</button>
-      <button onclick="displayWorks('art work')" class="filter-btn">Art Work</button>
-      <button onclick="displayWorks('client work')" class="filter-btn">Client Work</button>
-    </nav>
-
-    <div id="works-grid">
-      <p class="loading">Fetching works...</p>
+  <main class="index" aria-label="Art Work">
+    <div class="entries" id="works-grid" aria-live="polite">
+      <p>Loading…</p>
     </div>
+    <div id="preview" aria-hidden="true"></div>
   </main>
-
-  <script src="pure-source.js?v=pure-content-20261105"></script>
-  <script src="script.js?v=pure-only-20261104"></script>
-  <script>
-    window.onload = () => fetchPublicData('works');
-  </script>
 </body>
-
 </html>

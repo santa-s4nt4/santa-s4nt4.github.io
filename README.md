@@ -1,21 +1,53 @@
-# santa-s4nt4
+# poin7s.com
 
+Santa Naruse のポートフォリオ。GitHub Pages で配信する静的サイトです。公開記事は [pure-notes](https://github.com/santa-s4nt4/pure-notes) の `index.json` と Markdown から読み込みます。サイトに GitHub トークンは不要です。
 
-## pure の公開記事
+## Pure での記事の書き方
 
-`pure-source.js` が公開リポジトリ `santa-s4nt4/pure-notes` の `index.json` と Markdown を読み込みます。
-記事の取得元はこの公開リポジトリだけです。GitHub トークンや非公開ノートへの接続はありません。Scrapbox の API・プロキシ・本文変換は使用しません。
+タイトルの下に `## tag` または `## tags` を置き、各タグを角括弧で囲みます。
 
-- 記事 URL: `viewer.html?post=<記事ID>`。旧 `?page=<タイトル>` は公開終了の案内だけを表示し、外部 API に接続しません。
-- `[art work]` / `[client work]` は Works、その他の公開記事は Memorandum。任意のタグでも絞り込めます。
-- 取り下げ済み ID は本文を表示しません。公開記事が0件の場合は空の一覧を表示します。
-- About は pure でタイトルを `About` にして公開した記事を読み込みます（大文字・小文字は区別しません）。同名が複数なら最終更新の新しい記事を使います。About 記事は Works / Memorandum / 関連記事の一覧から除外します。未公開・取り下げ時は準備中の表示になります。
-- Marked と DOMPurify は `vendor/` の固定バージョンを使用し、外部 CDN スクリプトには依存しません。
+```md
+# Morphing Identity
+## tag
+[client work]
+[2023]-[2022]
+[Human-Computer Interaction]
+[engineering]
 
-接続・公開操作: [pure の設定手順](https://github.com/santa-s4nt4/pure-editor/blob/main/docs/github-publishing.md)。
+## Caption
+ここから作品の説明です。
+```
 
-### 表示のテスト
+- タグ欄は分類、一覧の表示、関連記事の選定に使います。見出しとタグ行は記事本文に表示しません。画像、動画のURL、本文、次の見出しは空行がなくても残ります。
+- 一覧は最終更新順です。分類用のタグを除いてジャンルなどを表示し、制作年を最後にまとめます。上の例では `2023 - 2022` と表示します。
+- タグ見出しがない記事では旧形式の `index.json` のタグを使います。通常の本文にある角括弧のリンクやコードはそのまま扱います。
 
-`npm install` → `npx playwright install chromium` → `npm test`。
-システム Chrome がある場合は `PURE_TEST_CHROME=1 npm test` でも実行できます。
-テストはローカルサーバー上で外部 API をモックし、実際の記事を公開しません。
+| アイコン | ページ | 表示する記事 |
+| --- | --- | --- |
+| フリーハンド | [Art Work](https://poin7s.com/) | `[art work]` |
+| 鞄 | [Client Work](https://poin7s.com/cw) | `[client work]` |
+| ドリル | [DIY](https://poin7s.com/diy) | `[diy]` |
+| キーボード | [Text](https://poin7s.com/text) | 旧 Memorandum と同じく、Art Work と Client Work 以外の記事 |
+| 人 | [About](https://poin7s.com/about) | タイトルが `About` の最新の公開記事 |
+
+About は各一覧と関連記事から除外します。先頭の `# About` は非表示になり、最初の見出しの `## 日本語名 / English Name` は2行で表示します。
+
+PC の一覧では、作品にマウスを合わせるかキーボードでフォーカスすると本文先頭の画像をプレビューします。記事では画像と単独行の YouTube・Vimeo の URL が掲載順に右側に並び、本文とは別にスクロールできます。スマートフォンではプレビューを表示せず、記事内の元の位置に画像・動画を表示します。
+
+以前の `memorandum.html?tag=...` の絞り込みと `viewer.html?post=<記事ID>` は引き続き利用できます。取り下げ済み ID や旧形式の `?page=` では記事を表示しません。
+
+[Pure の公開設定](https://github.com/santa-s4nt4/pure-editor/blob/main/docs/github-publishing.md)
+
+## ローカルでの確認
+
+`python3 tests/server.py` で [プレビュー](http://127.0.0.1:1421/) を起動できます。GitHub Pages と同様に `/cw` などの拡張子なしのパスに対応します。
+
+テスト時はプレビューを終了し、次のコマンドを実行します。Playwright がローカルサーバーを起動し、公開データの取得をモックします。
+
+```sh
+npm install
+npx playwright install chromium
+npm test
+```
+
+インストール済みの Chrome を使う場合は `PURE_TEST_CHROME=1 npm test` でも実行できます。依存ライブラリ、フォント、アイコンの出典は [vendor/README.md](vendor/README.md) に記載しています。

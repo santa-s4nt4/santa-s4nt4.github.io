@@ -23,10 +23,41 @@ const PureArticles = (() => {
     return data;
   }
   const isAbout = post => post.title.trim().toLowerCase() === 'about';
+  function imageURL(source, post) {
+    if (source.startsWith('../assets/') && post.assets.includes(source.slice(3))) return url(source.slice(3));
+    return /^https:\/\//i.test(source) ? source : '';
+  }
+  // Share a parsed note between its viewer and the related-article list.
+  const notes = new WeakMap();
+  function note(post) {
+    if (!notes.has(post)) notes.set(post, readNote(post));
+    return notes.get(post);
+  }
+  function indexMetadata(post) {
+    return { tags: post.tags, tagLines: post.tags.map(tag => [tag]), image: post.assets.length ? url(post.assets[0]) : '' };
+  }
+  async function readNote(post) {
+    const response = await fetch(`${url(post.markdownPath)}?v=${encodeURIComponent(post.contentHash || post.updatedAt)}`, { signal: AbortSignal.timeout(15000) });
+    if (!response.ok) throw new Error('記事を取得できませんでした。');
+    const tokens = markdown.lexer(await response.text());
+    const sections = tokens.filter(token => token.type === 'pureTags');
+    const tagLines = sections.length ? sections.flatMap(section => section.lines) : indexMetadata(post).tagLines;
+    const tags = [...new Set(tagLines.flat())];
+    let image = '';
+    markdown.walkTokens(tokens, token => {
+      if (!image && token.type === 'image') image = imageURL(token.href, post);
+    });
+    return { tokens, tags, tagLines, image };
+  }
   async function pages() {
-    return (await feed()).articles.filter(post => !isAbout(post)).map(post => ({
-      title: post.title, descriptions: post.tags.map(tag => `[${tag}]`), updated: post.updatedAt / 1000,
-      image: post.assets.length ? url(post.assets[0]) : '', pureId: post.id, tags: post.tags,
+    const posts = (await feed()).articles.filter(post => !isAbout(post));
+    return Promise.all(posts.map(async post => {
+      // One unavailable Markdown file must not hide the other public articles.
+      const { tags, tagLines, image } = await note(post).catch(() => indexMetadata(post));
+      return {
+        title: post.title, descriptions: tags.map(tag => `[${tag}]`), updated: post.updatedAt / 1000,
+        image, pureId: post.id, tags, tagLines,
+      };
     }));
   }
   const href = page => `viewer.html?post=${encodeURIComponent(page.pureId)}`;
@@ -74,9 +105,35 @@ const PureArticles = (() => {
     }
     return false;
   }
-  function renderMarkdown(markdown, post) {
-    const renderer = new marked.Marked({ gfm: true, breaks: true });
-    renderer.use({ tokenizer: { list: explicitList }, extensions: [{
+  const markdown = new marked.Marked({ gfm: true, breaks: true });
+  markdown.use({
+    tokenizer: { list: explicitList },
+    extensions: [{
+      name: 'pureTags', level: 'block',
+      tokenizer(source, tokens) {
+        if (tokens !== this.lexer.tokens) return;
+        const heading = /^ {0,3}##[ \t]+tags?[ \t]*(?:#+[ \t]*)?(?:\n|$)/i.exec(source);
+        if (!heading) return;
+        // Pure often places the first image or paragraph immediately after
+        // [tags]. Only consume bracket-only lines, preserving [2023]-[2022].
+        const lines = [];
+        let end = heading[0].length;
+        for (const line of source.slice(end).split('\n')) {
+          if (line.trim()) {
+            const values = [];
+            const rest = line.replace(/\[([^\[\]]+)\]/g, (_, value) => {
+              if (value.trim()) values.push(value.trim());
+              return '';
+            });
+            if (!values.length || values.some(value => /^https?:\/\//i.test(value)) || /[^\s,*+、–—-]/.test(rest)) break;
+            lines.push(values);
+          }
+          end += line.length + 1;
+        }
+        return { type: 'pureTags', raw: source.slice(0, end), lines };
+      },
+      renderer: () => '',
+    }, {
       name: 'pureTag', level: 'inline', start: source => source.indexOf('['),
       tokenizer(source) {
         const match = /^\[([^\]\n]+)\](?![\[(])/.exec(source);
@@ -84,9 +141,11 @@ const PureArticles = (() => {
         return { type: 'pureTag', raw: match[0], text: match[1] };
       },
       renderer: token => `<a class="pure-tag" href="memorandum.html?tag=${encodeURIComponent(token.text)}">${escape(token.text)}</a>`,
-    }] });
+    }],
+  });
+  function renderMarkdown(tokens, post) {
     // Sanitize first. Raw HTML cannot add scripts, embeds, forms, styles or event handlers.
-    const fragment = DOMPurify.sanitize(renderer.parse(markdown), {
+    const fragment = DOMPurify.sanitize(markdown.parser(tokens), {
       RETURN_DOM_FRAGMENT: true,
       ALLOWED_TAGS: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'br', 'hr', 'ul', 'ol', 'li', 'strong', 'em', 'del', 's', 'blockquote', 'pre', 'code', 'a', 'img', 'table', 'thead', 'tbody', 'tr', 'th', 'td', 'input'],
       ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'class', 'type', 'checked', 'disabled', 'start'],
@@ -96,9 +155,9 @@ const PureArticles = (() => {
       else { input.disabled = true; input.closest('li')?.classList.add('task-item'); }
     }
     for (const image of fragment.querySelectorAll('img')) {
-      const source = image.getAttribute('src') || '';
-      if (/^\.\.\/assets\//.test(source) && post.assets.includes(source.slice(3))) image.src = url(source.slice(3));
-      else if (!/^https:\/\//i.test(source)) { image.replaceWith(document.createTextNode(image.alt)); continue; }
+      const source = imageURL(image.getAttribute('src') || '', post);
+      if (!source) { image.replaceWith(document.createTextNode(image.alt)); continue; }
+      image.src = source;
       image.loading = 'lazy'; image.decoding = 'async'; image.referrerPolicy = 'no-referrer';
     }
     for (const link of fragment.querySelectorAll('a')) {
@@ -112,30 +171,30 @@ const PureArticles = (() => {
         link.replaceWith(...link.childNodes);
       }
     }
-    // Embeds are constructed from validated service URLs, never from supplied HTML.
+    // A Pure paragraph may contain several media lines without blank lines.
     for (const element of fragment.querySelectorAll('p, li')) {
       const nodes = [...element.childNodes].filter(node => node.nodeType !== Node.TEXT_NODE || node.textContent.trim());
-      if (nodes.length !== 1) continue;
-      const candidate = nodes[0];
-      const value = candidate.nodeType === Node.TEXT_NODE ? candidate.textContent.trim() : candidate.nodeName === 'A' ? candidate.getAttribute('href') : '';
-      const embed = video(value);
-      if (!embed) continue;
-      const wrapper = document.createElement('div'); wrapper.className = 'video-container';
-      const frame = document.createElement('iframe'); frame.src = embed.src; frame.title = embed.title; frame.loading = 'lazy';
-      frame.allow = 'fullscreen; picture-in-picture'; frame.allowFullscreen = true; frame.referrerPolicy = 'strict-origin-when-cross-origin';
-      wrapper.appendChild(frame); candidate.replaceWith(wrapper);
+      for (const [i, candidate] of nodes.entries()) {
+        if (i && nodes[i - 1].nodeName !== 'BR') continue;
+        if (nodes[i + 1] && nodes[i + 1].nodeName !== 'BR') continue;
+        const value = candidate.nodeType === Node.TEXT_NODE ? candidate.textContent.trim() : candidate.nodeName === 'A' ? candidate.getAttribute('href') : '';
+        const embed = video(value);
+        if (!embed) continue;
+        const wrapper = document.createElement('div'); wrapper.className = 'video-container';
+        const frame = document.createElement('iframe'); frame.src = embed.src; frame.title = embed.title; frame.loading = 'lazy';
+        frame.allow = 'fullscreen; picture-in-picture'; frame.allowFullscreen = true; frame.referrerPolicy = 'strict-origin-when-cross-origin';
+        wrapper.appendChild(frame); candidate.replaceWith(wrapper);
+      }
     }
     return fragment;
   }
   async function load(id, container = document.getElementById('main-content')) {
     const post = (await feed()).articles.find(post => post.id === id);
     if (!post) throw new Error('この記事は公開されていないか、取り下げられています。');
-    const response = await fetch(`${url(post.markdownPath)}?v=${encodeURIComponent(post.contentHash || post.updatedAt)}`, { cache: 'no-store', signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw new Error('記事を取得できませんでした。');
-    const body = await response.text();
-    container.replaceChildren(renderMarkdown(body, post));
+    const { tokens, tags, tagLines } = await note(post);
+    container.replaceChildren(renderMarkdown(tokens, post));
     document.title = `${post.title} - Santa NARUSE`;
-    return post;
+    return { ...post, tags, tagLines };
   }
   async function loadAbout() {
     const container = document.getElementById('about-content');
