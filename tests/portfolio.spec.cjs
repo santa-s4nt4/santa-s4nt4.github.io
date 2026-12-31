@@ -83,11 +83,11 @@ test('一覧で制作年とジャンルを表示し、PCではどの行でも同
   await expect(page.locator('article h2')).toHaveText('Credit');
 });
 
-test('アイコンと見出しの位置を揃え、About の写真はPCで右側、スマホで名前の上に表示する', async ({ page, isMobile }) => {
+test('全ページでアイコン・見出し・左下の著作権表記を揃え、画面幅に合わせて About の写真を配置する', async ({ page, isMobile }) => {
   let firstTitle;
   for (const [path, selector] of [
     ['/', '.entry-title'], ['/cw', '.entry-title'], ['/diy', '.entry-title'], ['/text', '.entry-title'],
-    ['/viewer.html?post=' + articles[1].id, 'article h1'], ['/about', '#about-content h2'],
+    ['/memorandum.html', '.entry-title'], ['/viewer.html?post=' + articles[1].id, 'article h1'], ['/about', '#about-content h2'],
   ]) {
     await page.goto(path);
     const title = page.locator(selector).first();
@@ -99,6 +99,19 @@ test('アイコンと見出しの位置を揃え、About の写真はPCで右側
     const icon = await page.locator('.global-header img').first().boundingBox();
     expect(icon.x + icon.width / 6).toBeCloseTo(x, 0);
     expect(await title.evaluate(node => getComputedStyle(node, '::after').content)).toBe('none');
+    const footer = page.locator('footer.site-footer');
+    await expect(footer).toHaveText(['© 2026 Santa Naruse']);
+    await expect(footer).toBeVisible();
+    await expect(footer).toHaveCSS('position', 'fixed');
+    await expect(footer).toHaveCSS('background-color', 'rgb(255, 255, 255)');
+    await expect(footer).toHaveCSS('font-weight', '200');
+    const bar = await footer.boundingBox();
+    expect(bar.y + bar.height).toBeCloseTo(page.viewportSize().height, 0);
+    expect(await footer.evaluate(node => {
+      const text = document.createRange();
+      text.selectNodeContents(node);
+      return text.getBoundingClientRect().left;
+    })).toBeCloseTo(x, 0);
     if (path === '/about') {
       const portrait = await page.locator('#about-content img').boundingBox();
       const area = await page.locator('.profile-portrait').boundingBox();
@@ -123,13 +136,8 @@ test('白い著作権欄は画面の下端に固定され、記事の最後ま�
   await page.goto('/viewer.html?post=' + articles[1].id);
   const footer = page.locator('footer.site-footer');
   const code = page.locator('article pre code');
-  await expect(footer).toHaveText('© 2026 Santa Naruse');
-  await expect(footer).toHaveCSS('position', 'fixed');
-  await expect(footer).toHaveCSS('background-color', 'rgb(255, 255, 255)');
-  await expect(footer).toHaveCSS('font-weight', '200');
   await expect(footer).toHaveCSS('font-size', await code.evaluate(node => getComputedStyle(node).fontSize));
   const bar = await footer.boundingBox();
-  expect(bar.y + bar.height).toBeCloseTo(page.viewportSize().height, 0);
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
   expect((await footer.boundingBox()).y).toBeCloseTo(bar.y, 0);
