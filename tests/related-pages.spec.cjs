@@ -34,7 +34,7 @@ test('関連記事は分類用タグと数字を含むタグを除き、共通�
   const grid = page.locator('#related-grid');
   await expect(page.locator('.related-section')).toBeVisible();
   await expect(grid.locator('h3')).toHaveText(['Audio/Visual', 'engineering']);
-  await expect(grid.locator('section').first().locator('a')).toHaveText(['映像作品B', '映像作品A']);
+  await expect(grid.locator('section').first().locator('a')).toHaveText(['映像作品A', '映像作品B']);
   await expect(grid.locator('section').last().locator('a')).toHaveText(['開発']);
 });
 

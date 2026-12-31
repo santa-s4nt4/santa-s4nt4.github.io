@@ -80,8 +80,16 @@ function typesetArticle(root) {
   }
 }
 
-async function newestFirst() {
-  return (await PureArticles.pages()).sort((a, b) => b.updated - a.updated || a.pureId.localeCompare(b.pureId));
+const yearTag = /^\d{4}(?:\s*[-–—]\s*\d{4})?$/;
+function firstYear(page) {
+  // Pure preserves the author's tag order for both [2023]-[2022] and [2023-2022].
+  const year = page.tags.find(tag => yearTag.test(tag));
+  return year ? Number.parseInt(year, 10) : -1;
+}
+
+async function sortedPages() {
+  return (await PureArticles.pages()).sort((a, b) =>
+    firstYear(b) - firstYear(a) || b.updated - a.updated || a.pureId.localeCompare(b.pureId));
 }
 
 // Keep descriptive tags in the author's order, and put dates on the last line.
@@ -92,7 +100,7 @@ function details(page) {
     const dates = [];
     for (const tag of line) {
       if (categoryTags.has(tagKey(tag))) continue;
-      if (/^\d{4}(?:\s*[-–—]\s*\d{4})?$/.test(tag)) dates.push(tag.replace(/\s*[-–—]\s*/, ' - '));
+      if (yearTag.test(tag)) dates.push(tag.replace(/\s*[-–—]\s*/, ' - '));
       else labels.add(tag);
     }
     if (dates.length) years.add(dates.join(' - '));
@@ -157,31 +165,21 @@ function entry(page) {
 async function loadIndex() {
   const container = document.querySelector('.entries');
   try {
-    const pages = await newestFirst();
-    const listing = pages.filter(page => section === 'text'
-      ? !page.tags.some(tag => categoryTags.has(tagKey(tag)))
-      : hasTag(page, category[section]));
+    const tag = params.get('tag')?.trim();
+    const pages = await sortedPages();
+    const listing = pages.filter(page => {
+      if (tag && !hasTag(page, tag)) return false;
+      return section === 'text'
+        ? !page.tags.some(value => categoryTags.has(tagKey(value)))
+        : hasTag(page, category[section]);
+    });
+    if (!listing.length) {
+      container.textContent = 'null';
+      return;
+    }
     setupPreview(container);
-    const filters = document.querySelector('.filter-nav');
-    function display(tag) {
-      const filtered = tag === 'all' ? listing : listing.filter(page => hasTag(page, tag));
-      container.replaceChildren(...filtered.map(entry));
-      typeset(container);
-      if (!filtered.length) container.textContent = '公開された記事はまだありません。';
-      for (const button of filters?.children || []) {
-        button.setAttribute('aria-pressed', String(button.textContent === tag));
-      }
-    }
-    if (filters) {
-      const tags = new Set(['all', ...listing.flatMap(page => page.tags)]);
-      for (const tag of tags) {
-        const button = document.createElement('button');
-        button.textContent = tag;
-        button.addEventListener('click', () => display(tag));
-        filters.append(button);
-      }
-    }
-    display(params.get('tag') || 'all');
+    container.replaceChildren(...listing.map(entry));
+    typeset(container);
   } catch (error) {
     console.error(error);
     container.textContent = '記事の一覧を取得できませんでした。時間をおいて再読み込みしてください。';
@@ -254,7 +252,7 @@ async function loadRelated(post) {
     if (key && !categoryTags.has(key) && !/\p{Nd}/u.test(key) && !tags.has(key)) tags.set(key, tag);
   }
   if (!tags.size) return;
-  const pages = (await newestFirst()).filter(page => page.pureId !== post.id);
+  const pages = (await sortedPages()).filter(page => page.pureId !== post.id);
   const grid = document.getElementById('related-grid');
   for (const tag of tags.values()) {
     const matches = pages.filter(page => hasTag(page, tag));

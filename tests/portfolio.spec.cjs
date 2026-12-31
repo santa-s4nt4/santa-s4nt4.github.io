@@ -83,7 +83,7 @@ test('一覧で制作年とジャンルを表示し、PCではどの行でも同
   await expect(page.locator('article h2')).toHaveText('Credit');
 });
 
-test('アイコンの左端と一覧・記事・About の見出しの位置が揃う', async ({ page }) => {
+test('アイコンと見出しの位置を揃え、About の写真はPCで右側、スマホで名前の上に表示する', async ({ page, isMobile }) => {
   let firstTitle;
   for (const [path, selector] of [
     ['/', '.entry-title'], ['/cw', '.entry-title'], ['/diy', '.entry-title'], ['/text', '.entry-title'],
@@ -102,7 +102,15 @@ test('アイコンの左端と一覧・記事・About の見出しの位置が�
     if (path === '/about') {
       const portrait = await page.locator('#about-content img').boundingBox();
       expect(portrait.y).toBeGreaterThan(icon.y + icon.height);
-      expect(portrait.y + portrait.height).toBeLessThan(y);
+      if (isMobile) {
+        expect(portrait.y + portrait.height).toBeLessThan(y);
+      } else {
+        const { width } = page.viewportSize();
+        const name = await title.boundingBox();
+        expect(portrait.x).toBeGreaterThan(name.x + name.width);
+        expect(portrait.width).toBeGreaterThan(width / 2);
+        expect(portrait.x + portrait.width).toBeLessThanOrEqual(width);
+      }
     }
   }
 });
@@ -119,8 +127,17 @@ test('画像と動画に掲載順の番号を振り、画面幅に応じて独�
     if (compact) {
       await expect(gallery).toHaveCount(0);
       await expect(page.locator('article h2, figcaption')).toHaveText(['Fig. 1', 'Fig. 2', 'Credit', 'Fig. 3', 'Fig. 4']);
+      const positions = await figures.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().x));
+      expect(new Set(positions).size).toBe(1);
     } else {
       await expect(gallery.locator('figure')).toHaveCount(4);
+      await expect(gallery).toHaveCSS('border-left', '1px solid rgb(28, 27, 216)');
+      const [a, b, c, d] = await figures.evaluateAll(nodes => nodes.map(node => node.getBoundingClientRect().toJSON()));
+      expect(a.x).toBe(c.x);
+      expect(b.x).toBe(d.x);
+      expect(a.right).toBeCloseTo(b.x, 0);
+      expect(a.bottom).toBeLessThan(b.y);
+      expect(b.bottom).toBeLessThan(c.y);
       await gallery.evaluate(node => node.scrollTop = 120);
       expect(await page.evaluate(() => window.scrollY)).toBe(0);
       await page.evaluate(() => window.scrollTo(0, 90));
@@ -128,6 +145,8 @@ test('画像と動画に掲載順の番号を振り、画面幅に応じて独�
       expect(await gallery.evaluate(node => node.scrollTop)).toBe(120);
       await page.evaluate(() => window.scrollTo(0, 0));
     }
+    await expect(figures.first()).toHaveCSS('border-top', '1px solid rgb(28, 27, 216)');
+    await expect(figures.last()).toHaveCSS('border-bottom', '1px solid rgb(28, 27, 216)');
     await expect(page.locator('article iframe')).toHaveCount(2);
   }
 });

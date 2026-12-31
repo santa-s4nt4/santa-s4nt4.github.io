@@ -127,7 +127,7 @@ button {
   border-radius: 50%;
   box-sizing: border-box;
 }
-#preview {
+#preview, #about-content .profile-portrait {
   position: fixed;
   left: var(--media-left);
   width: var(--media-width);
@@ -148,14 +148,6 @@ button {
 @starting-style {
   #preview .visible { opacity: 0; }
 }
-
-.filter-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .5em 1em;
-  margin-bottom: 4rem;
-}
-.filter-nav button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: .25em; }
 
 /* Profile and article text */
 .typesetting-wrapper {
@@ -203,25 +195,32 @@ button {
 #about-content h2:first-of-type { margin-top: 0; }
 #about-content h2:not(:first-of-type) { margin-top: 7em; }
 #about-content img { display: block; width: 28%; height: auto; aspect-ratio: auto 1; }
-#about-content .profile-portrait {
-  position: absolute;
-  bottom: calc(100% - var(--start) + .5rem);
-  width: min(28%, var(--start) - var(--header-height) - 1rem);
-  aspect-ratio: 1;
-}
-#about-content .profile-portrait img { width: 100%; height: 100%; object-fit: contain; object-position: left bottom; }
+#about-content .profile-portrait img { width: 100%; height: 100%; object-fit: contain; }
 
 /* On a large screen only the photographs and videos scroll in this pane. */
 .gallery {
   position: fixed;
-  top: 0;
+  top: var(--media-top);
   bottom: 0;
   left: var(--media-left);
   width: var(--media-width);
-  padding-block: var(--media-top);
+  border-inline-start: 1px solid var(--blue);
+  padding-inline-start: 2vw;
+  padding-block-end: var(--media-top);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  row-gap: 2vw;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: none;
+}
+.gallery figure { width: 50%; }
+.gallery figure:nth-child(even) { justify-self: end; }
+figure {
+  position: relative;
+  border: 1px solid var(--blue);
+  padding: clamp(12px, .9vw, 24px);
 }
 figure img, .video-container, .video-container iframe {
   display: block;
@@ -232,8 +231,18 @@ figure img, .video-container, .video-container iframe {
 figure a.external-link { display: block; opacity: 1; }
 figure img { aspect-ratio: auto 3 / 2; }
 .video-container iframe { aspect-ratio: 16 / 9; }
-figcaption { line-height: 1.8; }
-.gallery figure + figure { margin-top: 2rem; }
+figcaption {
+  position: absolute;
+  left: -1px;
+  bottom: -1px;
+  padding-inline: .3em;
+  color: white;
+  background: var(--blue);
+  font-size: clamp(10px, .55vw, 12px);
+  font-weight: 300;
+  line-height: 1.2;
+  letter-spacing: .04em;
+}
 .media-slot, .media-slot + br, figure + br { display: none; }
 @media (min-width: 769px) {
   .media-only { display: none; }
@@ -253,8 +262,14 @@ figcaption { line-height: 1.8; }
   .index { width: var(--column); }
   .entries { grid-auto-rows: auto; row-gap: 5rem; }
   .text-content figure { margin-block: 1.5em 2.25em; }
-  .text-content figcaption { font-size: .9em; }
   .text-content :is(h2, h3, h4, h5, h6), .related-section { margin-top: 2.5em; }
+  #about-content .profile-portrait {
+    position: absolute;
+    inset: auto auto calc(100% - var(--start) + .5rem) 0;
+    width: min(28%, var(--start) - var(--header-height) - 1rem);
+    aspect-ratio: 1;
+  }
+  #about-content .profile-portrait img { object-position: left bottom; }
   #about-content h2:not(:first-of-type) { margin-top: 4.5em; }
 }
 

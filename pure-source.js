@@ -67,8 +67,11 @@ const PureArticles = (() => {
     if (!['https:', 'http:'].includes(parsed.protocol)) return null;
     const host = parsed.hostname.replace(/^www\./, '');
     if (['youtu.be', 'youtube.com', 'm.youtube.com'].includes(host)) {
-      const id = host === 'youtu.be' ? parsed.pathname.slice(1) : parsed.pathname === '/watch' ? parsed.searchParams.get('v') : /^\/(?:shorts|embed)\/([^/]+)$/.exec(parsed.pathname)?.[1];
-      return id && /^[\w-]{11}$/.test(id) ? { src: `https://www.youtube-nocookie.com/embed/${id}`, title: 'YouTube' } : null;
+      const id = host === 'youtu.be' ? parsed.pathname.slice(1) : parsed.pathname === '/watch' ? parsed.searchParams.get('v') : /^\/(?:shorts|embed|live)\/([^/]+)$/.exec(parsed.pathname)?.[1];
+      if (!id || !/^[\w-]{11}$/.test(id)) return null;
+      const time = parsed.searchParams.get('t') || parsed.searchParams.get('start');
+      const start = /^(\d+)s?$/.exec(time)?.[1];
+      return { src: `https://www.youtube-nocookie.com/embed/${id}${start ? '?start=' + start : ''}`, title: 'YouTube' };
     }
     if (['vimeo.com', 'player.vimeo.com'].includes(host)) {
       const match = /^\/(?:video\/)?(\d+)(?:\/([a-zA-Z0-9]+))?\/?$/.exec(parsed.pathname);
@@ -143,6 +146,19 @@ const PureArticles = (() => {
       renderer: token => `<a class="pure-tag" href="memorandum.html?tag=${encodeURIComponent(token.text)}">${escape(token.text)}</a>`,
     }],
   });
+  // Pure can refer to another note by [title] or by its Markdown filename.
+  // Only resolve references to an unambiguous entry in the public feed.
+  function referencedPost(link, destination) {
+    if (link.classList.contains('pure-tag')) {
+      const title = link.textContent.trim().normalize();
+      const matches = currentFeed.articles.filter(item => item.title.trim().normalize() === title);
+      if (matches.length === 1) return matches[0];
+    } else if (/^[^/\\]+\.md$/i.test(destination)) {
+      let filename;
+      try { filename = decodeURIComponent(destination); } catch { return; }
+      return currentFeed.articles.find(item => item.markdownPath.normalize() === 'posts/' + filename.normalize());
+    }
+  }
   function renderMarkdown(tokens, post) {
     // Sanitize first. Raw HTML cannot add scripts, embeds, forms, styles or event handlers.
     const fragment = DOMPurify.sanitize(markdown.parser(tokens), {
@@ -162,7 +178,11 @@ const PureArticles = (() => {
     }
     for (const link of fragment.querySelectorAll('a')) {
       const destination = link.getAttribute('href') || '';
-      if (/^https?:\/\//i.test(destination)) {
+      const target = referencedPost(link, destination);
+      if (target) {
+        link.classList.add('pure-tag');
+        link.href = isAbout(target) ? '/about' : href({ pureId: target.id });
+      } else if (/^https?:\/\//i.test(destination)) {
         link.classList.add('external-link');
         link.target = '_blank'; link.rel = 'noopener noreferrer';
       }

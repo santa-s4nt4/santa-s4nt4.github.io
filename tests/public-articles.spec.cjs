@@ -15,17 +15,48 @@ async function sources(page, { articles = [post], pureFail = false, markdown = b
     const url = route.request().url();
     if (pureFail) return route.fulfill({ status: 503, body: 'unavailable' });
     if (url.includes('/index.json')) return route.fulfill({ json: { version: 1, articles, states: {} } });
-    if (url.includes('/posts/')) return route.fulfill({ contentType: 'text/plain', body: markdown });
+    if (url.includes('/posts/')) {
+      const content = typeof markdown === 'function' ? markdown(new URL(url).pathname) : markdown;
+      return route.fulfill({ contentType: 'text/plain', body: content });
+    }
     return route.fulfill({ status: 404, body: 'not found' });
   });
   await page.route('https://www.youtube-nocookie.com/**', route => route.fulfill({ body: '<html></html>', contentType: 'text/html' }));
 }
-test('pure の公開記事だけを新しい順に表示し、任意のタグで絞り込める', async ({ page }) => {
+test('年のない記事は編集順に並べ、旧タグボタンを表示せず URL のタグで絞り込める', async ({ page }) => {
   await sources(page, { articles: [{ ...post, id: 'c'.repeat(32), title: '以前の公開記事', tags: ['other'], updatedAt: post.updatedAt - 1000 }, post] }); await page.goto('/memorandum.html');
   await expect(page.locator('.log-title')).toHaveText(['公開された記事', '以前の公開記事']);
   await expect(page.getByRole('link', { name: /公開された記事/ })).toHaveAttribute('href', `viewer.html?post=${id}`);
-  await page.getByRole('button', { name: 'tag', exact: true }).click();
+  await expect(page.getByRole('button')).toHaveCount(0);
+  await page.goto('/memorandum.html?tag=tag');
   await expect(page.locator('.log-title')).toHaveText(['公開された記事']);
+  await page.goto('/memorandum.html?tag=Points.%20501-0406');
+  await expect(page.locator('main')).toHaveText('null');
+  await expect(page.locator('.filter-nav, button')).toHaveCount(0);
+});
+test('制作年は左端の年の降順、同年は最新の編集順、年のない記事は末尾に並べる', async ({ page }) => {
+  const notes = [
+    ['年なし', '[制作2026]', 9000],
+    ['前年の旧稿', '[2024 – 2020]', 1000],
+    ['範囲の左端', '[2022]-[2026]', 5000],
+    ['最新年', '[2025]', 100],
+    ['前年の新稿', '[2024]-[2021]', 2000],
+    ['前年の同時刻', '[2024]', 1000],
+  ];
+  const articles = notes.map(([title, , updatedAt], i) => ({
+    ...post, title, updatedAt, id: String(i).repeat(32), markdownPath: `posts/${i}.md`,
+  })).reverse();
+  await sources(page, {
+    articles,
+    markdown(path) {
+      const [title, years] = notes[path.match(/(\d+)\.md$/)[1]];
+      return `# ${title}\n## tag\n[art work]\n[3D]\n${years}\n\n本文`;
+    },
+  });
+  await page.goto('/');
+  await expect(page.locator('.entry-title')).toHaveText([
+    '最新年', '前年の新稿', '前年の旧稿', '前年の同時刻', '範囲の左端', '年なし',
+  ]);
 });
 test('Markdown・タグ・画像・動画を安全に表示し、ローカルリンクは開かない', async ({ page }) => {
   await sources(page); await page.goto(`/viewer.html?post=${id}`);
@@ -39,6 +70,17 @@ test('Markdown・タグ・画像・動画を安全に表示し、ローカルリ
   await expect(content.getByRole('link', { name: '会社文書' })).toHaveCount(0);
   await expect(content.locator('script, [onerror]')).toHaveCount(0); expect(await page.evaluate(() => window.attacked)).toBeUndefined();
   await expect(content.locator('pre code')).toContainText('<script>code only</script>');
+});
+test('公開済みの作品名とPureのファイル名は記事へ直接リンクし、動画は指定した開始位置を保つ', async ({ page }) => {
+  const work = { ...post, id: 'f'.repeat(32), title: 'Points. 501-0406', markdownPath: 'posts/作品 1.md' };
+  const markdown = '# 記事\n[Points. 501-0406]\n[作品](%E4%BD%9C%E5%93%81%201.md)\n[非公開](secret.md)\n[通常のタグ]\n\nhttps://www.youtube.com/live/ahKxwaJ3k_U?t=8053';
+  await sources(page, { articles: [post, work], markdown });
+  await page.goto(`/viewer.html?post=${id}`);
+  const article = page.locator('#main-content');
+  await expect(article.locator(`a[href="viewer.html?post=${work.id}"]`)).toHaveCount(2);
+  await expect(article.getByRole('link', { name: '非公開' })).toHaveCount(0);
+  await expect(article.getByRole('link', { name: '通常のタグ' })).toHaveAttribute('href', 'memorandum.html?tag=' + encodeURIComponent('通常のタグ'));
+  await expect(article.locator('iframe')).toHaveAttribute('src', 'https://www.youtube-nocookie.com/embed/ahKxwaJ3k_U?start=8053');
 });
 test('空行がなくても日付と字下げした箇条書きの階層を About と記事で分ける', async ({ page }) => {
   const markdown = '# About\n2026.4 - Current\n- Creative\n2025.4 - 2026.3\n- Researcher\n  - Project\n    - Role\n  Parent continuation\n2024\n1. First\n2. Second\n2023\n- [x] Done\n\n```md\n- literal\nnot a list continuation\n```';
@@ -79,10 +121,10 @@ test('外部リンク・URL・タグは通常時に薄く表示し、ホバー�
     await expect(content.locator('a.external-link').first()).toHaveCSS('text-decoration-line', 'underline');
   }
 });
-test('公開記事が0件なら Works と Memorandum に空の一覧を表示する', async ({ page }) => {
+test('公開記事が0件なら全一覧で null を表示する', async ({ page }) => {
   await sources(page, { articles: [] });
-  for (const path of ['/index.html', '/memorandum.html']) {
-    await page.goto(path); await expect(page.getByText('公開された記事はまだありません。')).toBeVisible();
+  for (const path of ['/', '/cw', '/diy', '/text', '/memorandum.html']) {
+    await page.goto(path); await expect(page.locator('main')).toHaveText('null');
     await expect(page.locator('.work-row, .log-row')).toHaveCount(0);
   }
 });
