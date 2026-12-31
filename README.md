@@ -20,7 +20,7 @@ Santa Naruse のポートフォリオ。GitHub Pages で配信する静的サイ
 
 - タグ欄は分類、一覧の表示、関連記事の選定に使います。見出しとタグ行は記事本文に表示しません。画像、動画のURL、本文、次の見出しは空行がなくても残ります。
 - 一覧は最終更新順です。分類用のタグを除いてジャンルなどを表示し、制作年を最後にまとめます。上の例では `2023 - 2022` と表示します。
-- Related Pages は `[art work]`、`[client work]`、`[diy]` を除いた共通タグごとに、記事を更新順で表示します。制作年も対象で、上の例の `[2023]-[2022]` は年ごとに照合します。共通タグのある記事がなければこの欄は表示しません。
+- Related Pages は共通タグごとに記事を更新順で表示します。分類用の `[art work]`、`[client work]`、`[diy]` と、`[2022]` や `[3D]` など数字を含むタグは照合から除きます。対象の共通タグがなければこの欄は表示しません。
 - タグ見出しがない記事では旧形式の `index.json` のタグを使います。通常の本文にある角括弧のリンクやコードはそのまま扱います。
 
 | アイコン | ページ | 表示する記事 |
@@ -28,10 +28,12 @@ Santa Naruse のポートフォリオ。GitHub Pages で配信する静的サイ
 | フリーハンド | [Art Work](https://poin7s.com/) | `[art work]` |
 | 鞄 | [Client Work](https://poin7s.com/cw) | `[client work]` |
 | ドリル | [DIY](https://poin7s.com/diy) | `[diy]` |
-| キーボード | [Text](https://poin7s.com/text) | 旧 Memorandum と同じく、Art Work と Client Work 以外の記事 |
+| キーボード | [Text](https://poin7s.com/text) | Art Work、Client Work、DIY のいずれのタグも付いていない記事 |
 | 人 | [About](https://poin7s.com/about) | タイトルが `About` の最新の公開記事 |
 
 About は各一覧と関連記事から除外します。先頭の `# About` は非表示になり、最初の見出しの `## 日本語名 / English Name` は2行で表示します。
+
+組版に [Palt Typesetting](https://github.com/yamatoiizuka/palt-typesetting) を使い、日本語の単語の区切りや和文と欧文の間隔を調整します。本文の行高は自動折り返しで文字サイズの1.9倍、Pure で改行した位置では2.3倍です。空行を入れると段落の余白が付きます。
 
 PC の一覧では、作品にマウスを合わせるかキーボードでフォーカスすると本文先頭の画像をプレビューします。記事では画像と単独行の YouTube・Vimeo の URL が掲載順に右側に並び、本文とは別にスクロールできます。スマートフォンではプレビューを表示せず、記事内の元の位置に画像・動画を表示します。
 

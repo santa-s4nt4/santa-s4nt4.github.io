@@ -19,29 +19,32 @@ async function openArticle(page, notes) {
   await expect(page.locator('article h1')).toHaveText(notes[0][0]);
 }
 
-test('関連記事は分類用のタグを除き、本文のタグごとに新しい順で表示する', async ({ page }) => {
+test('関連記事は分類用タグと数字を含むタグを除き、共通タグごとに新しい順で表示する', async ({ page }) => {
   await openArticle(page, [
-    ['表示中', '[art work]\n[2023]-[2022]\n[Audio/Visual]'],
-    ['映像作品A', '[art work]\n[Audio/Visual]'],
+    ['表示中', '[art work]\n[2023]-[2022]\n[3D]\n[第２回]\n[Audio/Visual]\n[engineering]'],
+    ['映像作品A', '[art work]\n[2022]\n[Audio/Visual]'],
     ['同年の仕事', '[client work]\n[2022]'],
+    ['英数字のみ一致', '[3D]'],
+    ['全角数字のみ一致', '[第２回]'],
+    ['開発', '[client work]\n[engineering]'],
     ['映像作品B', '[diy]\n[audio/visual]'],
     ['分類のみ一致', '[art work]'],
     ['About', '[2022]\n[Audio/Visual]'],
   ]);
   const grid = page.locator('#related-grid');
   await expect(page.locator('.related-section')).toBeVisible();
-  await expect(grid.locator('a')).toHaveCount(3);
-  await expect(grid).toContainText(/2022\s*同年の仕事/, { useInnerText: true });
-  await expect(grid).toContainText(/Audio\/Visual\s*映像作品B\s*映像作品A/, { useInnerText: true });
-  await expect(grid).not.toContainText(/art work|2023|index-only/i);
+  await expect(grid.locator('h3')).toHaveText(['Audio/Visual', 'engineering']);
+  await expect(grid.locator('section').first().locator('a')).toHaveText(['映像作品B', '映像作品A']);
+  await expect(grid.locator('section').last().locator('a')).toHaveText(['開発']);
 });
 
-test('art work、client work、diy 以外に一致するタグがなければ関連記事を表示しない', async ({ page }) => {
+test('分類用タグと数字を含むタグしか一致しない場合は関連記事を表示しない', async ({ page }) => {
   await openArticle(page, [
-    ['表示中', '[Art Work]\n[Client Work]\n[DIY]\n[固有のタグ]'],
+    ['表示中', '[Art Work]\n[Client Work]\n[DIY]\n[2022]\n[固有のタグ]'],
     ['作品', '[art work]'],
     ['仕事', '[client work]'],
     ['制作', '[diy]'],
+    ['同年の作品', '[2022]'],
   ]);
   // Wait for the other notes to load before checking the initially hidden section.
   await page.waitForLoadState('networkidle');

@@ -9,6 +9,7 @@
   --media-left: max(30vw, calc(var(--column) + 2 * var(--edge)));
   --media-width: calc(93.65vw - var(--media-left));
   --media-top: 12.2vh;
+  --indent: 1em;
   font: 200 clamp(13px, 1vw, 16px)/2.3 "Gen Interface JP", "Hiragino Sans", sans-serif;
   letter-spacing: .1em;
   color: #080808;
@@ -20,7 +21,7 @@
 ::-webkit-scrollbar { display: none; }
 body, p, h1, h2, h3, h4, h5, h6, ul, ol, figure, blockquote { margin: 0; }
 body { overflow-wrap: anywhere; }
-h1, h2, h3, h4, h5, h6 { font: inherit; font-weight: 300; line-height: 2; }
+h1, h2, h3, h4, h5, h6 { font: inherit; font-weight: 300; line-height: 2; text-wrap: balance; }
 strong { font-weight: 300; }
 a { color: inherit; text-decoration: none; }
 a:focus-visible, button:focus-visible, .gallery:focus-visible {
@@ -59,6 +60,7 @@ button {
 .global-header img { width: var(--icon); }
 .global-header a[href="/cw"] img { transform: scale(.95); }
 .global-header a[href="/diy"] img { transform: translateY(4%) scale(1.1); }
+.global-header a[href="/text"] img { transform: scale(1.14); }
 .global-header a[href="/about"] img { transform: scale(.96); }
 
 #cursor { display: none; }
@@ -107,12 +109,12 @@ button {
   margin: -.5em;
   padding: .5em;
 }
-.entry span, #related-grid h3 {
-  display: block;
+.entry > span { display: block; }
+.entry > span, #related-grid h3, .text-content ul > li {
   position: relative;
-  padding-inline-start: 1em;
+  padding-inline-start: var(--indent);
 }
-.entry span::before, #related-grid h3::before,
+.entry > span::before, #related-grid h3::before,
 .text-content ul > li:not(.task-item)::before {
   content: "";
   position: absolute;
@@ -156,11 +158,31 @@ button {
 .filter-nav button[aria-pressed="true"] { text-decoration: underline; text-underline-offset: .25em; }
 
 /* Profile and article text */
+.typesetting-wrapper {
+  font-feature-settings: "palt";
+  font-kerning: normal;
+  line-break: strict;
+  /* Palt Typesetting already inserts space at Japanese/Latin boundaries. */
+  text-autospace: no-autospace;
+  text-spacing-trim: space-all;
+}
+.text-content {
+  --wrap-leading: 1.9;
+  --manual-leading: 2.3;
+  line-height: var(--wrap-leading);
+}
+/* Only the first line after an explicit break gets a taller line box. */
+.text-content .line-gap {
+  display: inline-block;
+  width: 0;
+  height: calc(var(--manual-leading) * 1em);
+  vertical-align: bottom;
+}
+.text-content :is(p, li) { text-wrap: pretty; }
 .text-content :is(h2, h3, h4, h5, h6), .related-section { margin-top: 3.5em; }
-.text-content p + p, .text-content :is(ul, ol) + p { margin-top: .85em; }
-.text-content ol { padding-left: 1.6em; }
+.text-content :is(p, ul, ol) + p { margin-top: 1.25em; }
+.text-content ol { padding-inline-start: var(--indent); }
 .text-content ul { list-style: none; padding-left: 0; }
-.text-content ul > li { position: relative; padding-inline-start: 1.35em; }
 .text-content li:has(> input) { list-style: none; }
 .text-content input { margin-inline: 0 .45em; }
 .text-content hr { margin-block: 2em; border: 0; border-top: 1px solid #ddd; }
@@ -176,7 +198,7 @@ button {
 .text-content :is(.external-link, .pure-tag):is(:hover, :focus-visible),
 #related-grid a:is(:hover, :focus-visible) { opacity: 1; }
 #related-grid section { margin-top: 1em; line-height: 2; }
-#related-grid a { display: block; width: fit-content; margin-inline-start: 1em; }
+#related-grid a { display: block; width: fit-content; margin-inline-start: var(--indent); }
 #about-content { position: relative; }
 #about-content h2:first-of-type { margin-top: 0; }
 #about-content h2:not(:first-of-type) { margin-top: 7em; }

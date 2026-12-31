@@ -129,6 +129,39 @@ test('関連記事はタグの一致と記事 ID で選び、同名の記事も�
   await expect(page.locator('#related-grid .log-title')).toHaveText(['公開された記事']);
   await expect(page.locator('#related-grid a')).toHaveAttribute('href', `viewer.html?post=${'c'.repeat(32)}`);
 });
+test('組版で自動折り返しと手動改行の行高を分け、箇条書きを関連記事に揃える', async ({ page }) => {
+  const first = '音と映像を組み合わせた作品を展示しています。'.repeat(3);
+  const second = '会場はStudio Aです。';
+  const markdown = [
+    '# 作品紹介', '## tag', '[展示]', first, second, '',
+    '- 制作', '  - 撮影', '', 'コードは `音と映像2025` です。',
+  ].join('\n');
+  await sources(page, { markdown, articles: [post, { ...post, id: 'b'.repeat(32), title: '関連記事' }] });
+  await page.goto(`/viewer.html?post=${id}`);
+  const paragraph = page.locator('article > p').first();
+  await expect(page.locator('#related-grid a')).toBeVisible();
+  await expect(paragraph).toHaveText(first + '\n' + second, { useInnerText: true });
+  await expect(paragraph.locator('wbr').first()).toBeAttached();
+  await expect(paragraph.locator('.typesetting-thin-space').first()).toBeAttached();
+  await expect(page.locator('article code .typesetting-wrapper')).toHaveCount(0);
+  const lines = await paragraph.evaluate(async node => {
+    await document.fonts.ready;
+    const [before, after] = node.querySelectorAll(':scope > .typesetting-wrapper');
+    const tops = [...new Set(Array.from(before.getClientRects(), rect => rect.top))];
+    const font = parseFloat(getComputedStyle(node).fontSize);
+    return {
+      wrap: (tops[1] - tops[0]) / font,
+      manual: (after.getBoundingClientRect().top - tops.at(-1)) / font,
+      tracking: parseFloat(getComputedStyle(before).letterSpacing) / font,
+    };
+  });
+  expect(lines.wrap).toBeCloseTo(1.9, 1);
+  expect(lines.manual).toBeCloseTo(2.3, 1);
+  expect(lines.tracking).toBeCloseTo(.1, 2);
+  const firstItem = await page.locator('article li .typesetting-wrapper').first().boundingBox();
+  const related = await page.locator('#related-grid a').boundingBox();
+  expect(firstItem.x).toBeCloseTo(related.x, 1);
+});
 test('art work タグは Works に表示される', async ({ page }) => {
   await sources(page, { articles: [{ ...post, tags: ['art work'] }] }); await page.goto('/index.html');
   await expect(page.locator('.work-row h3')).toHaveText(['公開された記事']);

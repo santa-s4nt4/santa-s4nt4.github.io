@@ -8,6 +8,7 @@ const notes = [
   ['Morphing Identity', '[client work]\n[2023]-[2022]\n[Human-Computer Interaction]\n[engineering]',
     `${cover}\nhttps://vimeo.com/12345\n## Credit\n本文\n${cover}\nhttps://youtu.be/ahKxwaJ3k_U\n${'続きです。'.repeat(500)}`],
   ['Making', '[DIY]\n[tools]', cover],
+  ['制作記録', '[technique]\n[diy]', '制作の記録'],
   ['Memo', '[technique]', 'メモの本文'],
   ['About', '', `${cover}\n## 成瀬 陽太 / Santa NARUSE\nプロフィール`],
 ];
@@ -34,7 +35,7 @@ test('5つのアイコンからカテゴリーとプロフィールに直接移�
   await expect(nav.locator('a')).toHaveCount(5);
   for (const [name, route, titles] of [
     ['Art Work', '/', ['Art']], ['Client Work', '/cw', ['Morphing Identity']],
-    ['DIY', '/diy', ['Making']], ['Text', '/text', ['Making', 'Memo']], ['About', '/about'],
+    ['DIY', '/diy', ['Making', '制作記録']], ['Text', '/text', ['Memo']], ['About', '/about'],
   ]) {
     const link = nav.getByRole('link', { name, exact: true });
     await link.click();
@@ -52,10 +53,10 @@ test('5つのアイコンからカテゴリーとプロフィールに直接移�
 test('一覧で制作年とジャンルを表示し、PCではどの行でも同じ画像を表示する', async ({ page, isMobile }) => {
   await page.goto('/cw');
   const link = page.locator('.entry');
-  await expect(link.locator('span')).toHaveText(['Human-Computer Interaction', 'engineering', '2023 - 2022']);
+  await expect(link.locator(':scope > span')).toHaveText(['Human-Computer Interaction', 'engineering', '2023 - 2022']);
   const img = page.locator('#preview img');
   await expect(img).toHaveCount(0);
-  for (const part of await link.locator('h3, span').all()) {
+  for (const part of await link.locator(':scope > h3, :scope > span').all()) {
     await part.hover();
     if (isMobile) await expect(img).toHaveCount(0);
     else {
@@ -76,7 +77,7 @@ test('一覧で制作年とジャンルを表示し、PCではどの行でも同
   await page.mouse.move(300, 12);
   await expect(img).toHaveCount(0);
   if (!isMobile) await expect(page.locator('#preview')).toHaveAttribute('data-fading', 'true');
-  await link.locator('span').last().click();
+  await link.locator(':scope > span').last().click();
   await expect(page.locator('article h1')).toHaveText('Morphing Identity');
   await expect(page.locator('article')).not.toContainText('engineering');
   await expect(page.locator('article h2')).toHaveText('Credit');

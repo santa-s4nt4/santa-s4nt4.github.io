@@ -2,6 +2,7 @@ Vendored from the official npm registry, with tarball SHA-512 integrity verified
 
 - Marked 18.1.3: https://github.com/markedjs/marked
 - DOMPurify 3.4.17: https://github.com/cure53/DOMPurify
+- [Palt Typesetting 0.9.5](https://github.com/yamatoiizuka/palt-typesetting) uses the original browser JS and CSS from the `palt-typesetting` package's `bundle/` directory under the [MIT license](palt-typesetting/LICENSE).
 
 Update the pinned versions and re-run the public article rendering checks when upgrading.
 

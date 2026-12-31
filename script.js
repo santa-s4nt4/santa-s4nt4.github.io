@@ -46,6 +46,40 @@ const categoryTags = new Set(Object.values(category));
 const tagKey = tag => tag.trim().toLowerCase();
 const hasTag = (page, tag) => page.tags.some(value => tagKey(value) === tagKey(tag));
 
+// Typeset only literal text. Keep the sanitized markup, links, media slots and
+// event handlers intact, including when the gallery moves on a resize.
+const typesetter = window.Typesetter && new Typesetter({ wrapLatin: false, thinSpaceWidth: '0.15em' });
+function typeset(root) {
+  if (!typesetter) return;
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const nodes = [];
+  while (walker.nextNode()) {
+    const node = walker.currentNode;
+    if (!node.data.trim() || /^https?:\/\//i.test(node.data.trim())) continue;
+    if (!node.parentElement.closest('pre, code, figure, [hidden], .typesetting-wrapper')) nodes.push(node);
+  }
+  const template = document.createElement('template');
+  for (const node of nodes) {
+    template.content.textContent = node.data;
+    typesetter.renderToElements(template);
+    if (template.content.textContent === node.data) node.replaceWith(template.content);
+  }
+}
+
+function typesetArticle(root) {
+  typeset(root);
+  // A Markdown line break starts a new authored line. Breaks inserted by
+  // the browser within the line should keep the tighter body leading.
+  for (const br of root.querySelectorAll('p br, li br')) {
+    if (br.previousElementSibling?.matches('.media-slot, figure') ||
+        br.nextElementSibling?.matches('.media-slot, figure')) continue;
+    const gap = document.createElement('span');
+    gap.className = 'line-gap';
+    gap.setAttribute('aria-hidden', 'true');
+    br.after(gap);
+  }
+}
+
 async function newestFirst() {
   return (await PureArticles.pages()).sort((a, b) => b.updated - a.updated || a.pureId.localeCompare(b.pureId));
 }
@@ -124,12 +158,15 @@ async function loadIndex() {
   const container = document.querySelector('.entries');
   try {
     const pages = await newestFirst();
-    const listing = pages.filter(page => section === 'text' ? !PureArticles.work(page) : hasTag(page, category[section]));
+    const listing = pages.filter(page => section === 'text'
+      ? !page.tags.some(tag => categoryTags.has(tagKey(tag)))
+      : hasTag(page, category[section]));
     setupPreview(container);
     const filters = document.querySelector('.filter-nav');
     function display(tag) {
       const filtered = tag === 'all' ? listing : listing.filter(page => hasTag(page, tag));
       container.replaceChildren(...filtered.map(entry));
+      typeset(container);
       if (!filtered.length) container.textContent = '公開された記事はまだありません。';
       for (const button of filters?.children || []) {
         button.setAttribute('aria-pressed', String(button.textContent === tag));
@@ -165,6 +202,7 @@ async function loadProfile() {
     const parts = name.textContent.split(/\s+\/\s+/);
     if (parts.length === 2) name.replaceChildren(parts[0], document.createElement('br'), parts[1]);
   }
+  typesetArticle(profile);
 }
 
 // Each placeholder remembers the original reading position when the two
@@ -213,7 +251,7 @@ async function loadRelated(post) {
   const tags = new Map();
   for (const tag of post.tags) {
     const key = tagKey(tag);
-    if (key && !categoryTags.has(key) && !tags.has(key)) tags.set(key, tag);
+    if (key && !categoryTags.has(key) && !/\p{Nd}/u.test(key) && !tags.has(key)) tags.set(key, tag);
   }
   if (!tags.size) return;
   const pages = (await newestFirst()).filter(page => page.pureId !== post.id);
@@ -235,6 +273,7 @@ async function loadRelated(post) {
     grid.append(group);
   }
   grid.parentElement.hidden = !grid.childElementCount;
+  typeset(grid);
 }
 
 async function loadViewer() {
@@ -253,6 +292,7 @@ async function loadViewer() {
       article.prepend(title);
     }
     arrangeMedia(article);
+    typesetArticle(article);
     loadRelated(post).catch(console.error);
   } catch (error) {
     article.textContent = error.message;
