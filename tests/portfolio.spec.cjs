@@ -162,6 +162,10 @@ test('画像と動画に掲載順の番号を振り、画面幅に応じて独�
     } else {
       await expect(gallery.locator('figure')).toHaveCount(4);
       await expect(gallery).toHaveCSS('border-left', '1px solid rgb(28, 27, 216)');
+      // Keep horizontal swipes available for browser history while isolating vertical scrolling.
+      await expect(gallery).toHaveCSS('overscroll-behavior-x', 'auto');
+      await expect(gallery).toHaveCSS('overscroll-behavior-y', 'contain');
+      expect(await gallery.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
       const pane = await gallery.boundingBox();
       const footer = await page.locator('footer.site-footer').boundingBox();
       expect(pane.y + pane.height).toBeCloseTo(footer.y, 0);

@@ -235,7 +235,8 @@ button {
   align-content: start;
   row-gap: 2vw;
   overflow-y: auto;
-  overscroll-behavior: contain;
+  /* Keep horizontal trackpad swipes available for browser history. */
+  overscroll-behavior-y: contain;
   scrollbar-width: none;
 }
 .gallery figure { width: 50%; }

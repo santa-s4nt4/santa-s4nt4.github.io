@@ -6,12 +6,13 @@ const { chromium } = require('@playwright/test');
 const file = name => join(__dirname, '..', name);
 const gesture = readFileSync(file('vendor/icons/gesture.svg'), 'utf8').match(/<path d="([^"]+)"/)[1];
 const blue = readFileSync(file('style.css'), 'utf8').match(/--blue:\s*(#[\da-f]{6})/i)[1];
-// The mark spans 640 units around (480, -480). Leave 10% white on every side.
-// In a 16px tab, add 0.32px so the original subpixel strokes stay legible.
-const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="80 -880 800 800" width="48" height="48">
-  <style>@media (max-width: 20px) { path { stroke: ${blue}; stroke-width: 16; } }</style>
-  <rect x="80" y="-880" width="800" height="800" fill="#ffffff"/>
-  <path fill="${blue}" d="${gesture}"/>
+// Center the complete mark, including the blue dot at the end of the stroke.
+// At tab size, reinforce the subpixel stroke and keep the dot legible.
+const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="105 -880 800 800" width="48" height="48">
+  <style>@media (max-width: 20px) { path { stroke: black; stroke-width: 16; } circle { r: 60px; } }</style>
+  <rect x="105" y="-880" width="800" height="800" fill="white"/>
+  <path fill="black" d="${gesture}"/>
+  <circle cx="800" cy="-421" r="50" fill="${blue}"/>
 </svg>
 `;
 
@@ -49,7 +50,7 @@ async function build() {
     writeFileSync(file('favicon.svg'), icon);
     writeFileSync(file('favicon.ico'), favicon([await render(16), await render(32), await render(48)]));
     writeFileSync(file('apple-touch-icon.png'), await render(180));
-    writeFileSync(file('ogp.png'), await render(1200, 630, 450));
+    writeFileSync(file('ogp.png'), await render(1200, 630, 350));
   } finally {
     await browser.close();
   }
