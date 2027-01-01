@@ -272,7 +272,12 @@ figcaption .media-description {
   line-height: 1.2;
   letter-spacing: .04em;
 }
-.code-frame { margin-block: 1.25em; padding-block-end: calc(var(--frame-padding) + .5rem); }
+.code-frame {
+  margin-block: 1.25em;
+  padding-block-end: calc(var(--frame-padding) + .5rem);
+  background: #f5f6fc;
+  color: #17213b;
+}
 .code-frame .frame-label { left: -1px; bottom: -1px; }
 .code-frame pre {
   margin: 0;
@@ -288,6 +293,12 @@ figcaption .media-description {
   letter-spacing: normal;
   font-variant-ligatures: none;
 }
+.code-frame .token:is(.keyword, .command, .function, .builtin, .tag, .selector) { color: var(--blue); }
+.code-frame .token:is(.string, .char, .attr-value, .regex) { color: #006247; }
+.code-frame .token:is(.parameter, .option, .variable, .property, .attr-name, .class-name) { color: #84235e; }
+.code-frame .token:is(.number, .boolean, .constant) { color: #903908; }
+.code-frame .token:is(.operator, .punctuation) { color: #424c67; }
+.code-frame .token:is(.comment, .prolog, .doctype, .shebang) { color: #556077; }
 .media-slot, .media-slot + br, figure + br { display: none; }
 @media (min-width: 769px) {
   .media-only { display: none; }

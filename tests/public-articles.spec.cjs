@@ -174,6 +174,31 @@ test('コードブロックは指定言語を額縁に表示し、長い行は�
       pre.scrollWidth <= pre.clientWidth && pre.clientHeight > parseFloat(getComputedStyle(pre).lineHeight) * 2;
   })).toBe(true);
 });
+test('コードは淡い背景で構文を色分けし、コピー用の原文とインラインコードを保つ', async ({ page }) => {
+  const python = `def render():\n    return '<img src=x onerror="window.attacked=1">'`;
+  const zsh = 'echo "$HOME" # path';
+  await sources(page, { markdown: [
+    '# コード', '本文の `echo`', '', '~~~python', python, '~~~', '',
+    '~~~zsh', zsh, '~~~', '', '~~~unknown-xyz', '<text> & value', '~~~',
+  ].join('\n') });
+  await page.goto(`/viewer.html?post=${id}`);
+  const frames = page.locator('.code-frame');
+  await expect(frames.locator('.frame-label')).toHaveText(['python', 'zsh', 'unknown-xyz']);
+  const background = await frames.first().evaluate(node => getComputedStyle(node).backgroundColor);
+  expect(['rgba(0, 0, 0, 0)', 'rgb(255, 255, 255)']).not.toContain(background);
+  const blocks = frames.locator('pre code');
+  for (const [index, source] of [python, zsh].entries()) {
+    const block = blocks.nth(index);
+    await expect.poll(() => block.locator('span').evaluateAll(tokens =>
+      new Set(tokens.map(token => getComputedStyle(token).color)).size)).toBeGreaterThan(1);
+    await expect(block).toHaveJSProperty('textContent', source + '\n');
+  }
+  await expect(blocks.last()).toHaveJSProperty('textContent', '<text> & value\n');
+  await expect(page.locator('article p code')).toHaveText('echo');
+  await expect(page.locator('article p code *, pre img, pre [onerror]')).toHaveCount(0);
+  await expect(blocks.last().locator('*')).toHaveCount(0);
+  expect(await page.evaluate(() => window.attacked)).toBeUndefined();
+});
 test('空行がなくても日付と字下げした箇条書きの階層を About と記事で分ける', async ({ page }) => {
   const markdown = '# About\n2026.4 - Current\n- Creative\n2025.4 - 2026.3\n- Researcher\n  - Project\n    - Role\n  Parent continuation\n2024\n1. First\n2. Second\n2023\n- [x] Done\n\n```md\n- literal\nnot a list continuation\n```';
   await sources(page, { articles: [{ ...post, title: 'About' }], markdown });

@@ -247,6 +247,32 @@ function frameLabel(text) {
   return label;
 }
 
+function highlightCode(code, language) {
+  if (!language || !window.Prism) return;
+  const name = language.toLowerCase();
+  const key = name === 'zsh' ? 'bash' : name === 'brightsign_script' ? 'brightscript' : name;
+  if (!Object.hasOwn(Prism.languages, key)) return;
+  let grammar = Prism.languages[key];
+  if (typeof grammar !== 'object') return;
+  if (grammar === Prism.languages.bash) {
+    // Also cover command names outside Prism's built-in list and multi-word flags.
+    grammar = {
+      ...grammar,
+      command: { pattern: /^[ \t]*[\w.][\w.+-]*(?=\s|$)/m, greedy: true },
+      option: { pattern: /(^|\s)--[\w-]+(?=[=\s]|$)/, lookbehind: true },
+    };
+  }
+  const source = code.textContent;
+  try {
+    const highlighted = DOMPurify.sanitize(Prism.highlight(source, grammar, key), {
+      RETURN_DOM_FRAGMENT: true, ALLOWED_TAGS: ['span'], ALLOWED_ATTR: ['class'],
+    });
+    if (highlighted.textContent === source) code.replaceChildren(highlighted);
+  } catch {
+    // A malformed snippet should still be readable and copyable as plain text.
+  }
+}
+
 function frameCode(article) {
   for (const pre of article.querySelectorAll('pre:has(> code)')) {
     const code = pre.querySelector('code');
@@ -260,6 +286,7 @@ function frameCode(article) {
       line.previousSibling.remove();
       line.remove();
     }
+    highlightCode(code, language);
     const frame = document.createElement('div');
     frame.className = 'code-frame';
     pre.replaceWith(frame);
